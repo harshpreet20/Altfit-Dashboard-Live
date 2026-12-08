@@ -1,0 +1,54 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { resolveRole } from '@/lib/auth';
+import { getSnapshot } from '@/lib/upstream';
+import { stripPeople } from '@/lib/permissions';
+import type { SnapshotResponse } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
+
+const STATUS: Record<string, number> = {
+  not_configured: 503,
+  unauthorized: 502,
+  rate_limited: 429,
+  upstream_unavailable: 503,
+  bad_response: 502,
+  network: 504,
+};
+
+export async function GET(request: NextRequest) {
+  const auth = resolveRole(request.headers.get('authorization'));
+  if (!auth.ok) {
+    return NextResponse.json({ ok: false, code: 'unauthorized', message: 'Sign in required.' } satisfies SnapshotResponse, {
+      status: 401,
+      headers: { 'WWW-Authenticate': 'Basic realm="AltFit Intelligence"' },
+    });
+  }
+
+  const result = await getSnapshot();
+  const headers = { 'Cache-Control': 'private, no-store' };
+
+  if (!result.ok) {
+    const body: SnapshotResponse = {
+      ok: false,
+      code: result.code,
+      message: result.message,
+      retryAfterSeconds: result.retryAfterSeconds,
+    };
+    return NextResponse.json(body, { status: STATUS[result.code] ?? 500, headers });
+  }
+
+  const peopleVisible = auth.role === 'admin' && result.scope === 'people';
+  const body: SnapshotResponse = {
+    ok: true,
+    role: auth.role,
+    keyScope: result.scope,
+    peopleVisible,
+    fetchedAt: new Date(result.fetchedAt).toISOString(),
+    upstreamLatencyMs: result.latencyMs,
+    cached: result.cached,
+    stale: result.stale === true,
+    refreshSeconds: result.refreshSeconds,
+    data: peopleVisible ? result.data : stripPeople(result.data),
+  };
+  return NextResponse.json(body, { headers });
+}

@@ -1,0 +1,99 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseUsers, resolveRole } from '@/lib/auth';
+import { stripPeople } from '@/lib/permissions';
+import { toCsv } from '@/lib/export';
+import { __resetUpstreamCache, getSnapshot } from '@/lib/upstream';
+import { fixture } from './fixture';
+
+const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString('base64')}`;
+
+describe('auth', () => {
+  const users = parseUsers('owner:s3cret:with:colons:admin, ops:pw:viewer, bad, :x:admin');
+  it('parses user:password:role, allowing colons in the password', () => {
+    expect(users.map((u) => [u.user, u.role])).toEqual([['owner', 'admin'], ['ops', 'viewer']]);
+  });
+  it('resolves roles and rejects bad credentials', () => {
+    expect(resolveRole(basic('owner', 's3cret:with:colons'), users)).toEqual({ ok: true, role: 'admin', user: 'owner' });
+    expect(resolveRole(basic('ops', 'pw'), users)).toMatchObject({ ok: true, role: 'viewer' });
+    expect(resolveRole(basic('ops', 'nope'), users)).toEqual({ ok: false });
+    expect(resolveRole(null, users)).toEqual({ ok: false });
+    expect(resolveRole('Bearer x', users)).toEqual({ ok: false });
+  });
+  it('is open as viewer when no users are configured', () => {
+    expect(resolveRole(null, [])).toEqual({ ok: true, role: 'viewer', user: null });
+  });
+});
+
+describe('permissions', () => {
+  it('strips every people-level field', () => {
+    const d = fixture({ registrations_today: [], messaged_today: [], pushed_today: [], conversation_feed: [] });
+    const out = stripPeople(d);
+    expect(out).not.toHaveProperty('messaged_today');
+    expect(out).not.toHaveProperty('registrations_today');
+    expect(out).not.toHaveProperty('pushed_today');
+    expect(out).not.toHaveProperty('conversation_feed');
+    expect(out.platform).toBe(d.platform);
+  });
+});
+
+describe('csv', () => {
+  it('quotes and neutralises formulas', () => {
+    expect(toCsv(['a', 'b'], [['=SUM(A1)', 'x,"y"'], [-5, null]])).toBe('a,b\r\n\'=SUM(A1),"x,""y"""\r\n-5,');
+  });
+});
+
+describe('upstream client', () => {
+  const KEY = 'afd_' + 'a'.repeat(48);
+  beforeEach(() => {
+    __resetUpstreamCache();
+    process.env.ALTFIT_DASHBOARD_KEY = KEY;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.ALTFIT_DASHBOARD_KEY;
+  });
+
+  it('reports a missing key without calling the API', async () => {
+    delete process.env.ALTFIT_DASHBOARD_KEY;
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    expect(await getSnapshot()).toMatchObject({ ok: false, code: 'not_configured' });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('sends the bearer key, caches, and dedupes concurrent calls', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ scope: 'summary', refresh_seconds: 15, data: fixture() }), { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const [a, b] = await Promise.all([getSnapshot(), getSnapshot()]);
+    expect(a.ok && b.ok).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
+    const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`);
+    const c = await getSnapshot();
+    expect(c).toMatchObject({ ok: true, cached: true });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps 401 and 429', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
+    expect(await getSnapshot()).toMatchObject({ ok: false, code: 'unauthorized' });
+    __resetUpstreamCache();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429, headers: { 'retry-after': '12' } })));
+    expect(await getSnapshot()).toMatchObject({ ok: false, code: 'rate_limited', retryAfterSeconds: 12 });
+  });
+
+  it('rejects a malformed payload', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ hello: 1 }), { status: 200 })));
+    expect(await getSnapshot()).toMatchObject({ ok: false, code: 'bad_response' });
+  });
+
+  it('serves the last good snapshot as stale when a refresh fails', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ scope: 'people', refresh_seconds: 15, data: fixture() }), { status: 200 })));
+    await getSnapshot();
+    vi.setSystemTime(Date.now() + 20_000);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    expect(await getSnapshot()).toMatchObject({ ok: true, stale: true, scope: 'people' });
+    vi.useRealTimers();
+  });
+});
