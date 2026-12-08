@@ -34,7 +34,8 @@ export async function GET(request: NextRequest) {
       message: result.message,
       retryAfterSeconds: result.retryAfterSeconds,
     };
-    return NextResponse.json(body, { status: STATUS[result.code] ?? 500, headers });
+    const errHeaders: Record<string, string> = result.retryAfterSeconds ? { ...headers, 'Retry-After': String(result.retryAfterSeconds) } : headers;
+    return NextResponse.json(body, { status: STATUS[result.code] ?? 500, headers: errHeaders });
   }
 
   const peopleVisible = auth.role === 'admin' && result.scope === 'people';

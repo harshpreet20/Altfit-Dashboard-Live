@@ -67,3 +67,9 @@ lib/auth.ts        user/role resolution, constant-time compare
 components/        charts, KPI cards, tables, drawer, command palette
 docs/API-GAPS.md   missing metrics, with proposed SQL for dashboard_snapshot
 ```
+
+## Polling and rate limits
+
+- The browser polls `/api/snapshot` at `refresh_seconds + 5s`, clamped to the documented 15-30s window (20s at the default 15s), only while the tab is visible.
+- The server proxy caches each upstream response for `refresh_seconds` and dedupes concurrent requests, so upstream load is at most about 4 requests/minute per server instance, regardless of how many screens are open (limit: 120/min).
+- 429: the proxy honours `Retry-After`, makes no upstream calls until it expires, forwards the header, and the browser delays its next poll to match. 401 surfaces a re-key message. 503 and network errors keep serving the last good snapshot, marked stale.

@@ -5,12 +5,15 @@ import { useDashboard } from '@/components/DashboardProvider';
 import { KpiGrid } from '@/components/Kpi';
 import { ChartCard, Funnel, Legend, SERIES, SegmentedBar, TimeSeriesChart } from '@/components/charts';
 import { useSeries } from '@/components/hooks';
-import { Card, StatusPill, Stats } from '@/components/ui';
-import { deliveryRates, fillRate, integrationHealth, outreachFunnel, RANGES } from '@/lib/metrics';
-import { fmt } from '@/lib/format';
+import { Card, Empty, PeopleLocked, StatusPill, Stats } from '@/components/ui';
+import { ConversationFeed } from '@/components/ConversationFeed';
+import { AnimatedNumber } from '@/components/DayPanel';
+import type { SnapshotData } from '@/lib/types';
+import { deliveryFunnel, deliveryRates, depthFunnel, fillRate, integrationHealth, outreachFunnel, RANGES } from '@/lib/metrics';
+import { fmt, fmtTime, humanize } from '@/lib/format';
 
 export default function OverviewPage() {
-  const { data, range } = useDashboard();
+  const { data, range, snap } = useDashboard();
   const s = useSeries();
   if (!data) return null;
   const rangeLabel = RANGES.find((r) => r.key === range)!.label.toLowerCase();
@@ -20,6 +23,8 @@ export default function OverviewPage() {
 
   return (
     <>
+      <LiveToday data={data} peopleVisible={!!snap?.peopleVisible} keyScope={snap?.keyScope} />
+
       <KpiGrid />
 
       <div className="grid grid-21">
@@ -111,5 +116,110 @@ export default function OverviewPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Live "today" band: the four headline counters, the message depth funnel, live registrations and the conversation feed. */
+function LiveToday({ data, peopleVisible, keyScope }: { data: SnapshotData; peopleVisible: boolean; keyScope?: string }) {
+  const r = data.registrations;
+  const d = data.messages?.delivery_today;
+  const c = data.messages?.conversations;
+  const rates = deliveryRates(d);
+  const messaged = data.messaged_today ?? [];
+  const depth = depthFunnel(messaged);
+  // The brief's funnel: sent > delivered > read > replied > booked (clicked is shown on the Message log).
+  const steps = depth.stages.filter((x) => x.id !== 'clicked');
+  const regs = [...(data.registrations_today ?? [])].sort((a, b) => (a.at < b.at ? 1 : -1));
+  const locked = !peopleVisible;
+  const lockNote = keyScope === 'summary' ? 'The server key has the summary scope.' : undefined;
+
+  return (
+    <section className="grid" style={{ gap: 10 }} aria-labelledby="live-head">
+      <div className="section-head">
+        <h2 id="live-head">Live today</h2>
+        <p>IST day so far. Updates every refresh, independent of the date filter.</p>
+      </div>
+      <div className="grid grid-kpi">
+        <LiveTile label="Registrations today" value={r?.today} foot={`${fmt(r?.today_paid)} paid · ${fmt(r?.today_self_booked)} self-booked · ${fmt(r?.last_hour)} in last hour`} href="/events" />
+        <LiveTile label="Revenue today" value={data.revenue?.today?.amount} unit="inr" foot={`${fmt(data.revenue?.today?.count)} payments`} href="/revenue" />
+        <div className="kpi live-tile">
+          <span className="kpi-label">Messages today</span>
+          <span className="msg-trio">
+            <span><AnimatedNumber className="kpi-value" value={d?.sent ?? 0} /><small>sent</small></span>
+            <span><AnimatedNumber className="kpi-value" value={d?.delivered ?? 0} /><small>delivered</small></span>
+            <span><AnimatedNumber className="kpi-value" value={d?.read ?? 0} /><small>read</small></span>
+          </span>
+          <span className="kpi-foot">
+            Of sent: {fmt(rates.delivered, 'pct')} delivered, {fmt(rates.read, 'pct')} read
+            {(d?.failed ?? 0) > 0 && <b className="warn-ink"> · {fmt(d?.failed)} failed</b>}
+            {(d?.held_for_budget ?? 0) > 0 && <span> · {fmt(d?.held_for_budget)} held for budget</span>}
+          </span>
+        </div>
+        <LiveTile label="Open conversations" value={c?.open_24h} foot={`${fmt(c?.live_15m)} live in last 15 min · ${fmt(c?.telegram_business_open_24h)} Telegram`} href="/engagement" info="WhatsApp sessions with an inbound message in the last 24 hours (the free-reply window)." />
+      </div>
+
+      <div className="grid grid-3 live-grid">
+        <Card title="Message funnel" sub={locked ? 'Delivery today (aggregate)' : `Furthest stage reached, ${fmt(messaged.length)} messages today`} actions={<Link className="btn btn-ghost btn-sm" href="/messages">Log →</Link>}>
+          {locked ? (
+            <>
+              <Funnel steps={deliveryFunnel(data.messages?.delivery_today)} ariaLabel="Messages sent, delivered and read today" />
+              <p className="subtle small-note">Replied and booked stages come from per-message rows, which need people-level access.</p>
+            </>
+          ) : messaged.length === 0 ? (
+            <Empty title="No messages sent yet today" />
+          ) : (
+            <>
+              <Funnel steps={steps} ariaLabel="Message depth funnel today" />
+              {depth.failed > 0 && <p className="subtle small-note"><b className="warn-ink">{fmt(depth.failed)} failed</b> and are excluded from the funnel.</p>}
+            </>
+          )}
+        </Card>
+
+        <Card title="Live registrations" sub={locked ? 'Today' : `${fmt(regs.length)} today, newest first`} actions={<Link className="btn btn-ghost btn-sm" href="/events">All →</Link>}>
+          {locked ? (
+            <PeopleLocked what="The registrations list" />
+          ) : regs.length === 0 ? (
+            <Empty title="No registrations yet today" />
+          ) : (
+            <ul className="live-list" aria-live="polite">
+              {regs.slice(0, 10).map((x, i) => (
+                <li key={`${x.at}-${i}`}>
+                  <span className="tabular subtle">{fmtTime(x.at)}</span>
+                  <span className="live-main">
+                    <b>{x.who ?? 'Unknown'}</b>
+                    <span className="subtle">{x.game ?? 'Game'}{x.club ? ` · ${x.club}` : ''}{x.starts_at ? ` · starts ${fmtTime(x.starts_at)}` : ''}</span>
+                  </span>
+                  <span className="live-meta">
+                    <span className={`tag tag-${x.payment === 'paid' ? 'good' : 'muted'}`}>{humanize(x.payment)}</span>
+                    <span className="subtle">{x.how === 'self' ? 'self' : 'added'}{x.price ? ` · ${fmt(x.price, 'inr')}` : ''}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {locked ? (
+          <Card title="Conversation feed" sub="Latest messages">
+            <PeopleLocked what="The conversation feed" />
+          </Card>
+        ) : (
+          <ConversationFeed rows={data.conversation_feed ?? []} limit={14} maxHeight={380} compact />
+        )}
+      </div>
+      {locked && lockNote && <p className="subtle small-note">{lockNote}</p>}
+    </section>
+  );
+}
+
+function LiveTile({ label, value, unit = 'int', foot, href, info }: { label: string; value: number | undefined; unit?: 'int' | 'inr'; foot: string; href: string; info?: string }) {
+  return (
+    <Link className="kpi live-tile" href={href} title={info}>
+      <span className="kpi-label">{label}</span>
+      <span className="kpi-value-row">
+        {value === undefined || value === null ? <span className="kpi-value na">Not reported</span> : <AnimatedNumber className="kpi-value" value={value} unit={unit} />}
+      </span>
+      <span className="kpi-foot">{foot}</span>
+    </Link>
   );
 }

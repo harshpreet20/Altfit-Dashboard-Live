@@ -6,6 +6,7 @@ import { useDashboard } from '@/components/DashboardProvider';
 import { ChartCard, Funnel, HBarList, TimeSeriesChart } from '@/components/charts';
 import { DataTable, type Column } from '@/components/DataTable';
 import { useQueryParam } from '@/components/hooks';
+import { ConversationFeed } from '@/components/ConversationFeed';
 import { Card, Empty, PeopleLocked, Stats } from '@/components/ui';
 import { countBy, depthFunnel, hourLabel, hourly, istHour } from '@/lib/metrics';
 import { fmt, fmtAgo, fmtTime, humanize } from '@/lib/format';
@@ -212,57 +213,6 @@ function PushesCard({ rows }: { rows: PushedRow[] }) {
             ))}
           </div>
         </>
-      )}
-    </Card>
-  );
-}
-
-function ConversationFeed({ rows }: { rows: FeedRow[] }) {
-  const [dir, setDir] = useState<'all' | 'in' | 'out'>('all');
-  const shown = rows.filter((r) => dir === 'all' || r.direction === dir).sort((a, b) => (a.at < b.at ? 1 : -1));
-  return (
-    <Card
-      title="Conversation feed"
-      sub="Latest 40 messages each way, all days. Typed replies show their first 140 characters."
-      actions={
-        <div className="segmented" role="group" aria-label="Direction">
-          {(['all', 'in', 'out'] as const).map((d) => (
-            <button key={d} type="button" aria-pressed={dir === d} onClick={() => setDir(d)}>{d === 'all' ? 'All' : d === 'in' ? 'Inbound' : 'Outbound'}</button>
-          ))}
-        </div>
-      }
-    >
-      {shown.length === 0 ? (
-        <Empty title="No conversations yet" />
-      ) : (
-        <div style={{ display: 'grid', gap: 6, maxHeight: 460, overflowY: 'auto' }}>
-          {shown.map((r, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: r.direction === 'in' ? 'flex-start' : 'flex-end' }}>
-              <div
-                style={{
-                  maxWidth: '72%',
-                  padding: '7px 11px',
-                  borderRadius: 10,
-                  background: r.direction === 'in' ? 'var(--surface-2)' : 'var(--accent-soft)',
-                  border: '1px solid var(--line)',
-                  fontSize: 12.5,
-                }}
-              >
-                <div style={{ display: 'flex', gap: 8, fontSize: 11.5, color: 'var(--ink-2)', marginBottom: 2 }}>
-                  <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{r.direction === 'in' ? r.who ?? 'Unknown' : `To ${r.who ?? 'Unknown'}`}</b>
-                  <span className="tabular">{r.number ?? ''}</span>
-                  <span>{humanize(r.channel)}</span>
-                  <span title={new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}>{fmtAgo(r.at)}</span>
-                </div>
-                <div>
-                  {r.direction === 'in'
-                    ? r.text ?? <span className="subtle">{humanize(r.kind ?? 'message')}</span>
-                    : <span>{humanize(r.kind ?? 'message')} <span className="subtle">· {humanize(r.status ?? '')}</span></span>}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       )}
     </Card>
   );

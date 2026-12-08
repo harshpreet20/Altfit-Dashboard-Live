@@ -4,6 +4,7 @@ import { stripPeople } from '@/lib/permissions';
 import { toCsv } from '@/lib/export';
 import { __resetUpstreamCache, getSnapshot } from '@/lib/upstream';
 import { fixture } from './fixture';
+import { pollDelayMs } from '@/components/DashboardProvider';
 
 const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString('base64')}`;
 
@@ -82,6 +83,20 @@ describe('upstream client', () => {
     expect(await getSnapshot()).toMatchObject({ ok: false, code: 'rate_limited', retryAfterSeconds: 12 });
   });
 
+  it('does not call upstream again inside the Retry-After window', async () => {
+    const f = vi.fn(async () => new Response('', { status: 429, headers: { 'retry-after': '12' } }));
+    vi.stubGlobal('fetch', f);
+    await getSnapshot();
+    const second = await getSnapshot();
+    expect(second).toMatchObject({ ok: false, code: 'rate_limited' });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps 503 to upstream_unavailable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    expect(await getSnapshot()).toMatchObject({ ok: false, code: 'upstream_unavailable' });
+  });
+
   it('rejects a malformed payload', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ hello: 1 }), { status: 200 })));
     expect(await getSnapshot()).toMatchObject({ ok: false, code: 'bad_response' });
@@ -95,5 +110,15 @@ describe('upstream client', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
     expect(await getSnapshot()).toMatchObject({ ok: true, stale: true, scope: 'people' });
     vi.useRealTimers();
+  });
+});
+
+describe('poll cadence', () => {
+  it('stays inside the documented 15-30s window and honours Retry-After', () => {
+    expect(pollDelayMs(15)).toBe(20_000);
+    expect(pollDelayMs(5)).toBe(15_000);
+    expect(pollDelayMs(120)).toBe(30_000);
+    expect(pollDelayMs(undefined)).toBe(20_000);
+    expect(pollDelayMs(undefined, 45)).toBe(45_000);
   });
 });

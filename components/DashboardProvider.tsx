@@ -25,7 +25,15 @@ interface Ctx {
 
 const DashboardContext = createContext<Ctx | null>(null);
 
-const POLL_MS = 30_000; // API docs: poll every 15-30s; server caches for 15s.
+// API docs: poll every 15-30s (data refreshes every 15s, limit 120 req/min).
+// We poll at refresh_seconds + 5s, clamped to that window, and wait out Retry-After on 429.
+const POLL_MIN_MS = 15_000;
+const POLL_MAX_MS = 30_000;
+const POLL_DEFAULT_MS = 20_000;
+export function pollDelayMs(refreshSeconds: number | undefined, retryAfterSeconds?: number): number {
+  const base = refreshSeconds ? Math.min(POLL_MAX_MS, Math.max(POLL_MIN_MS, (refreshSeconds + 5) * 1000)) : POLL_DEFAULT_MS;
+  return retryAfterSeconds ? Math.max(base, retryAfterSeconds * 1000) : base;
+}
 const RANGE_KEYS: RangeKey[] = ['today', '7d', '14d', '30d'];
 
 export function DashboardProvider({ children }: { children: ReactNode }) {
@@ -39,6 +47,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [drill, setDrill] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflight = useRef(false);
+  const nextDelay = useRef(POLL_DEFAULT_MS);
 
   // Restore range from URL (?range=) or localStorage.
   useEffect(() => {
@@ -69,10 +78,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         body = { ok: false, code: 'bad_response', message: `Dashboard server returned ${res.status}.` };
       }
       if (body.ok) {
+        nextDelay.current = pollDelayMs(body.refreshSeconds);
         setSnap(body);
         setError(null);
         setLastSuccessAt(Date.now());
       } else {
+        nextDelay.current = pollDelayMs(undefined, body.retryAfterSeconds);
         setError(body);
       }
     } catch {
@@ -92,11 +103,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       timer.current = setTimeout(async () => {
         if (document.visibilityState === 'visible') await load();
         schedule();
-      }, POLL_MS);
+      }, nextDelay.current);
     };
     schedule();
     const onVis = () => {
-      if (document.visibilityState === 'visible' && live && lastSuccessAt && Date.now() - lastSuccessAt > POLL_MS) load();
+      if (document.visibilityState === 'visible' && live && lastSuccessAt && Date.now() - lastSuccessAt > nextDelay.current) load();
     };
     document.addEventListener('visibilitychange', onVis);
     return () => {

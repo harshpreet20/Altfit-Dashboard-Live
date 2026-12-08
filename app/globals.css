@@ -592,3 +592,24 @@ tr.row-click td:last-child { position: relative; }
   html { scroll-behavior: auto; }
 }
 @media print { .toasts, .skip-link { display: none !important; } .content > *, .bar-grow, .line-draw { animation: none !important; } }
+
+/* ---------- Live today band (overview) ---------- */
+.live-tile { text-decoration: none; color: inherit; }
+.msg-trio { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 18px; }
+.msg-trio > span { display: grid; gap: 0; }
+.msg-trio small { font-size: 11.5px; color: var(--ink-2); font-weight: 500; }
+.msg-trio .kpi-value { font-size: 24px; }
+.warn-ink { color: var(--critical-ink, #b42318); font-weight: 600; }
+.small-note { font-size: 12px; margin: 8px 0 0; }
+.live-grid { align-items: start; }
+.live-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 380px; overflow-y: auto; }
+.live-list li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 2px; border-top: 1px solid var(--line); font-size: 13px; animation: rise 0.4s var(--ease) both; }
+.live-list li:first-child { border-top: 0; }
+.live-main { display: grid; min-width: 0; }
+.live-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-main .subtle { font-size: 12px; }
+.live-meta { display: grid; justify-items: end; gap: 2px; font-size: 11.5px; }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; }
+.tag-good { background: var(--good-soft, #e7f6ea); color: var(--good-ink, #116329); }
+.tag-muted { background: var(--surface-2); color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .live-list li { animation: none; } }

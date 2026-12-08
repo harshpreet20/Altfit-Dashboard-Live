@@ -120,6 +120,10 @@ export async function getSnapshot(): Promise<UpstreamResult & { stale?: boolean 
   if (cache && (fresh || now < backoffUntil)) {
     return { ok: true, ...cache, cached: true };
   }
+  if (now < backoffUntil) {
+    // Honour Retry-After even with nothing cached: do not call upstream again yet.
+    return { ok: false, code: 'rate_limited', message: 'AltFit API rate limit reached.', retryAfterSeconds: Math.ceil((backoffUntil - now) / 1000) };
+  }
   if (!inflight) {
     inflight = fetchUpstream().finally(() => {
       inflight = null;
