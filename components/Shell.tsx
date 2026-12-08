@@ -259,7 +259,8 @@ export function Shell({ children }: { children: ReactNode }) {
           {snap && (
             <div className="sidebar-meta">
               <span>Signed in as {snap.role === 'admin' ? 'admin' : 'viewer'}</span>
-              <span>Key scope: {snap.keyScope}</span>
+              <span>Key access: {snap.keyScope === 'people' ? 'people' : 'summary'}</span>
+              <span>People data: {snap.peopleVisible ? 'shown' : { key_scope: 'hidden (summary key)', no_auth: 'hidden (sign-in off)', role: 'hidden (viewer)' }[snap.peopleBlockedBy ?? 'key_scope']}</span>
             </div>
           )}
           <div style={{ display: 'flex', gap: 4 }}>

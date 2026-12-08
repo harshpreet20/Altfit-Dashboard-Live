@@ -23,7 +23,7 @@ export default function OverviewPage() {
 
   return (
     <>
-      <LiveToday data={data} peopleVisible={!!snap?.peopleVisible} keyScope={snap?.keyScope} />
+      <LiveToday data={data} peopleVisible={!!snap?.peopleVisible} />
 
       <KpiGrid />
 
@@ -120,7 +120,7 @@ export default function OverviewPage() {
 }
 
 /** Live "today" band: the four headline counters, the message depth funnel, live registrations and the conversation feed. */
-function LiveToday({ data, peopleVisible, keyScope }: { data: SnapshotData; peopleVisible: boolean; keyScope?: string }) {
+function LiveToday({ data, peopleVisible }: { data: SnapshotData; peopleVisible: boolean }) {
   const r = data.registrations;
   const d = data.messages?.delivery_today;
   const c = data.messages?.conversations;
@@ -131,7 +131,6 @@ function LiveToday({ data, peopleVisible, keyScope }: { data: SnapshotData; peop
   const steps = depth.stages.filter((x) => x.id !== 'clicked');
   const regs = [...(data.registrations_today ?? [])].sort((a, b) => (a.at < b.at ? 1 : -1));
   const locked = !peopleVisible;
-  const lockNote = keyScope === 'summary' ? 'The server key has the summary scope.' : undefined;
 
   return (
     <section className="grid" style={{ gap: 10 }} aria-labelledby="live-head">
@@ -163,7 +162,7 @@ function LiveToday({ data, peopleVisible, keyScope }: { data: SnapshotData; peop
           {locked ? (
             <>
               <Funnel steps={deliveryFunnel(data.messages?.delivery_today)} ariaLabel="Messages sent, delivered and read today" />
-              <p className="subtle small-note">Replied and booked stages come from per-message rows, which need people-level access.</p>
+              <p className="subtle small-note">Replied and booked stages come from <code>messaged_today</code>, which is hidden here. See the panels alongside for why.</p>
             </>
           ) : messaged.length === 0 ? (
             <Empty title="No messages sent yet today" />
@@ -207,7 +206,6 @@ function LiveToday({ data, peopleVisible, keyScope }: { data: SnapshotData; peop
           <ConversationFeed rows={data.conversation_feed ?? []} limit={14} maxHeight={380} compact />
         )}
       </div>
-      {locked && lockNote && <p className="subtle small-note">{lockNote}</p>}
     </section>
   );
 }

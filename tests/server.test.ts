@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseUsers, resolveRole } from '@/lib/auth';
 import { stripPeople } from '@/lib/permissions';
 import { toCsv } from '@/lib/export';
-import { __resetUpstreamCache, getSnapshot } from '@/lib/upstream';
+import { __resetUpstreamCache, detectScope, getSnapshot } from '@/lib/upstream';
 import { fixture } from './fixture';
 import { pollDelayMs } from '@/components/DashboardProvider';
 
@@ -120,5 +120,56 @@ describe('poll cadence', () => {
     expect(pollDelayMs(120)).toBe(30_000);
     expect(pollDelayMs(undefined)).toBe(20_000);
     expect(pollDelayMs(undefined, 45)).toBe(45_000);
+  });
+});
+
+describe('people access detection', () => {
+  const KEY_A = 'afd_' + 'a'.repeat(48);
+  const KEY_B = 'afd_' + 'c'.repeat(48);
+  const ok = (env: object) => new Response(JSON.stringify({ refresh_seconds: 15, ...env, data: fixture() }), { status: 200 });
+  beforeEach(() => __resetUpstreamCache());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('accepts access.people === true or scope === "people"', () => {
+    expect(detectScope({ access: { people: true } } as never)).toBe('people');
+    expect(detectScope({ scope: 'people' } as never)).toBe('people');
+    expect(detectScope({ scope: 'summary', access: { people: false } } as never)).toBe('summary');
+    expect(detectScope({} as never)).toBe('summary');
+  });
+
+  it('accepts an envelope that has access but no scope field', async () => {
+    process.env.ALTFIT_DASHBOARD_KEY = KEY_A;
+    vi.stubGlobal('fetch', vi.fn(async () => ok({ access: { people: true } })));
+    expect(await getSnapshot()).toMatchObject({ ok: true, scope: 'people' });
+  });
+
+  it('does not reuse a cached response after the key changes, and re-reads scope', async () => {
+    process.env.ALTFIT_DASHBOARD_KEY = KEY_A;
+    const f = vi.fn(async () => ok({ scope: 'summary' }));
+    vi.stubGlobal('fetch', f);
+    expect(await getSnapshot()).toMatchObject({ scope: 'summary' });
+    process.env.ALTFIT_DASHBOARD_KEY = KEY_B;
+    f.mockImplementation(async () => ok({ access: { people: true } }));
+    expect(await getSnapshot()).toMatchObject({ scope: 'people', cached: false });
+    expect(f).toHaveBeenCalledTimes(2);
+    const init = (f.mock.calls[1] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY_B}`);
+  });
+
+  it('does not carry a rate-limit window over to a new key', async () => {
+    process.env.ALTFIT_DASHBOARD_KEY = KEY_A;
+    const f = vi.fn(async () => new Response('', { status: 429, headers: { 'retry-after': '60' } }));
+    vi.stubGlobal('fetch', f);
+    await getSnapshot();
+    process.env.ALTFIT_DASHBOARD_KEY = KEY_B;
+    f.mockImplementation(async () => ok({ scope: 'people' }));
+    expect(await getSnapshot()).toMatchObject({ ok: true, scope: 'people' });
+  });
+
+  it('keeps an empty messaged_today as an empty array (nobody messaged yet), not missing', async () => {
+    process.env.ALTFIT_DASHBOARD_KEY = KEY_A;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ access: { people: true }, refresh_seconds: 15, data: { ...fixture(), messaged_today: [] } }), { status: 200 })));
+    const r = await getSnapshot();
+    expect(r.ok && r.data.messaged_today).toEqual([]);
   });
 });

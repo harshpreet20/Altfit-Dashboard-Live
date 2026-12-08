@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { SnapshotData, UpstreamEnvelope, Scope } from './types';
 
 // Server-only client for the AltFit Dashboard API.
@@ -28,6 +29,8 @@ export type UpstreamResult =
     };
 
 interface CacheEntry {
+  /** Fingerprint of the key + URL that produced this entry; a key change invalidates it. */
+  keyId: string;
   scope: Scope;
   refreshSeconds: number;
   data: SnapshotData;
@@ -36,8 +39,20 @@ interface CacheEntry {
 }
 
 let cache: CacheEntry | null = null;
-let inflight: Promise<UpstreamResult> | null = null;
+let inflight: { keyId: string; promise: Promise<UpstreamResult> } | null = null;
 let backoffUntil = 0;
+let backoffKeyId = '';
+
+function keyFingerprint(): string {
+  const key = process.env.ALTFIT_DASHBOARD_KEY ?? '';
+  const url = process.env.ALTFIT_DASHBOARD_URL || DEFAULT_URL;
+  return createHash('sha256').update(`${url}\n${key}`).digest('hex').slice(0, 16);
+}
+
+/** People access is signalled by access.people === true or scope === 'people'. Re-read on every fetch. */
+export function detectScope(body: UpstreamEnvelope): Scope {
+  return body.access?.people === true || body.scope === 'people' ? 'people' : 'summary';
+}
 
 export function isConfigured(): boolean {
   return /^afd_[0-9a-f]{48}$/i.test(process.env.ALTFIT_DASHBOARD_KEY ?? '');
@@ -46,15 +61,10 @@ export function isConfigured(): boolean {
 function looksLikeSnapshot(x: unknown): x is UpstreamEnvelope {
   if (!x || typeof x !== 'object') return false;
   const env = x as Partial<UpstreamEnvelope>;
-  return (
-    (env.scope === 'summary' || env.scope === 'people') &&
-    !!env.data &&
-    typeof env.data === 'object' &&
-    Array.isArray((env.data as SnapshotData).series_14d)
-  );
+  return !!env.data && typeof env.data === 'object' && Array.isArray((env.data as SnapshotData).series_14d);
 }
 
-async function fetchUpstream(): Promise<UpstreamResult> {
+async function fetchUpstream(keyId: string): Promise<UpstreamResult> {
   const key = process.env.ALTFIT_DASHBOARD_KEY;
   const url = process.env.ALTFIT_DASHBOARD_URL || DEFAULT_URL;
   const started = Date.now();
@@ -80,6 +90,7 @@ async function fetchUpstream(): Promise<UpstreamResult> {
   if (res.status === 429) {
     const retry = Number(res.headers.get('retry-after')) || 30;
     backoffUntil = Date.now() + retry * 1000;
+    backoffKeyId = keyId;
     return { ok: false, code: 'rate_limited', message: 'AltFit API rate limit reached.', retryAfterSeconds: retry };
   }
   if (!res.ok) {
@@ -97,13 +108,19 @@ async function fetchUpstream(): Promise<UpstreamResult> {
   }
 
   cache = {
-    scope: body.scope,
+    keyId,
+    scope: detectScope(body),
     refreshSeconds: Math.max(15, Number(body.refresh_seconds) || 15),
     data: body.data,
     fetchedAt: Date.now(),
     latencyMs,
   };
-  return { ok: true, ...cache, cached: false };
+  return { ok: true, ...strip(cache), cached: false };
+}
+
+function strip(c: CacheEntry) {
+  const { keyId: _k, ...rest } = c;
+  return rest;
 }
 
 // The upstream itself caches for 15s, so there is no point in a "force" bypass.
@@ -115,24 +132,29 @@ export async function getSnapshot(): Promise<UpstreamResult & { stale?: boolean 
       message: 'ALTFIT_DASHBOARD_KEY is not set on the server (expected afd_ followed by 48 hex characters).',
     };
   }
+  const keyId = keyFingerprint();
+  // Never reuse a response, rate-limit window or in-flight call made with a different key.
+  if (cache && cache.keyId !== keyId) cache = null;
+  if (backoffKeyId !== keyId) backoffUntil = 0;
   const now = Date.now();
   const fresh = cache && now - cache.fetchedAt < cache.refreshSeconds * 1000;
   if (cache && (fresh || now < backoffUntil)) {
-    return { ok: true, ...cache, cached: true };
+    return { ok: true, ...strip(cache), cached: true };
   }
   if (now < backoffUntil) {
     // Honour Retry-After even with nothing cached: do not call upstream again yet.
     return { ok: false, code: 'rate_limited', message: 'AltFit API rate limit reached.', retryAfterSeconds: Math.ceil((backoffUntil - now) / 1000) };
   }
-  if (!inflight) {
-    inflight = fetchUpstream().finally(() => {
-      inflight = null;
+  if (!inflight || inflight.keyId !== keyId) {
+    const promise = fetchUpstream(keyId).finally(() => {
+      if (inflight?.promise === promise) inflight = null;
     });
+    inflight = { keyId, promise };
   }
-  const result = await inflight;
-  if (!result.ok && cache && result.code !== 'unauthorized') {
+  const result = await inflight.promise;
+  if (!result.ok && cache && cache.keyId === keyId && result.code !== 'unauthorized') {
     // Serve last good data, flagged stale, so a transient blip does not blank the screen.
-    return { ok: true, ...cache, cached: true, stale: true };
+    return { ok: true, ...strip(cache), cached: true, stale: true };
   }
   return result;
 }
@@ -142,4 +164,5 @@ export function __resetUpstreamCache() {
   cache = null;
   inflight = null;
   backoffUntil = 0;
+  backoffKeyId = '';
 }

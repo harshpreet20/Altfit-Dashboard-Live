@@ -73,3 +73,10 @@ docs/API-GAPS.md   missing metrics, with proposed SQL for dashboard_snapshot
 - The browser polls `/api/snapshot` at `refresh_seconds + 5s`, clamped to the documented 15-30s window (20s at the default 15s), only while the tab is visible.
 - The server proxy caches each upstream response for `refresh_seconds` and dedupes concurrent requests, so upstream load is at most about 4 requests/minute per server instance, regardless of how many screens are open (limit: 120/min).
 - 429: the proxy honours `Retry-After`, makes no upstream calls until it expires, forwards the header, and the browser delays its next poll to match. 401 surfaces a re-key message. 503 and network errors keep serving the last good snapshot, marked stale.
+
+## People access
+
+- People access is detected on **every** upstream response: `access.people === true` or `scope === "people"`. Nothing about scope is remembered between fetches.
+- The server cache, the in-flight request and any `Retry-After` window are tied to a fingerprint of the key and URL, so changing `ALTFIT_DASHBOARD_KEY` never serves a response, or a rate-limit window, from the previous key.
+- People fields read: `data.messaged_today` (the message log), `data.registrations_today`, `data.pushed_today`, `data.conversation_feed`. An empty array means nothing happened yet today; it is shown as an empty state, not as missing access.
+- People rows are shown only to **admins** (`DASHBOARD_USERS` role `admin`) when the key has people access. If sign-in is off, everyone is a viewer and names are withheld, so a people key on an open URL does not expose members. Locked panels and the sidebar state which of the three causes applies (summary key, viewer role, sign-in off).

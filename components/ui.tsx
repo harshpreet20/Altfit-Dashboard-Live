@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IconInfo, IconArrowUp, IconArrowDown, IconLock } from './icons';
 import { fmt, fmtDelta, type Unit } from '@/lib/format';
 import type { Health } from '@/lib/metrics';
+import { useDashboard } from './DashboardProvider';
 
 export function InfoTip({ children, label = 'More information' }: { children: ReactNode; label?: string }) {
   return (
@@ -141,14 +142,18 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function PeopleLocked({ what }: { what: string }) {
+  const { snap } = useDashboard();
+  const reason = snap?.peopleBlockedBy ?? 'key_scope';
+  const body = {
+    key_scope: <>The server&apos;s Dashboard API key reports summary access (neither <code>access.people</code> nor <code>scope: &quot;people&quot;</code>). Issue a key with people access and set <code>ALTFIT_DASHBOARD_KEY</code>.</>,
+    no_auth: <>The key has people access, but dashboard sign-in is off, so everyone is treated as a viewer and names are withheld. Set <code>DASHBOARD_USERS</code> (for example <code>you:password:admin</code>) and sign in as an admin.</>,
+    role: <>The key has people access, but you are signed in as a viewer. Sign in with an admin account from <code>DASHBOARD_USERS</code>.</>,
+  }[reason];
   return (
     <div className="empty">
       <div style={{ display: 'inline-flex', marginBottom: 6, color: 'var(--ink-3)' }}><IconLock size={18} /></div>
-      <div className="empty-title">{what} needs people-level access</div>
-      <p>
-        This view lists individual members. It is shown only to dashboard admins, and only when the server&apos;s Dashboard API key has the{' '}
-        <code>people</code> scope. Counts elsewhere on the page are unaffected.
-      </p>
+      <div className="empty-title">{what} is hidden</div>
+      <p>{body} Counts elsewhere on the page are unaffected.</p>
     </div>
   );
 }

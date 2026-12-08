@@ -158,7 +158,9 @@ export interface SnapshotData {
 }
 
 export interface UpstreamEnvelope {
-  scope: Scope;
+  /** Either field may signal people access: access.people === true or scope === 'people'. */
+  scope?: Scope | string;
+  access?: { people?: boolean; [k: string]: unknown };
   refresh_seconds: number;
   data: SnapshotData;
 }
@@ -172,6 +174,8 @@ export type SnapshotResponse =
       role: Role;
       keyScope: Scope;
       peopleVisible: boolean;
+      /** Why people-level data is hidden; null when visible. */
+      peopleBlockedBy: 'key_scope' | 'role' | 'no_auth' | null;
       fetchedAt: string;
       upstreamLatencyMs: number;
       cached: boolean;

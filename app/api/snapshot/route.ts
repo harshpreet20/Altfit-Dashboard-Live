@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { resolveRole } from '@/lib/auth';
+import { authEnabled, resolveRole } from '@/lib/auth';
 import { getSnapshot } from '@/lib/upstream';
 import { stripPeople } from '@/lib/permissions';
 import type { SnapshotResponse } from '@/lib/types';
@@ -38,12 +38,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(body, { status: STATUS[result.code] ?? 500, headers: errHeaders });
   }
 
+  // Scope is re-read from every upstream response (lib/upstream detectScope); role comes from DASHBOARD_USERS.
   const peopleVisible = auth.role === 'admin' && result.scope === 'people';
+  const peopleBlockedBy = peopleVisible ? null : result.scope !== 'people' ? 'key_scope' : !authEnabled() ? 'no_auth' : 'role';
   const body: SnapshotResponse = {
     ok: true,
     role: auth.role,
     keyScope: result.scope,
     peopleVisible,
+    peopleBlockedBy,
     fetchedAt: new Date(result.fetchedAt).toISOString(),
     upstreamLatencyMs: result.latencyMs,
     cached: result.cached,
