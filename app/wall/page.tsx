@@ -181,24 +181,24 @@ export default function WallPage() {
           </div>
           <Panel title="Game registrations" sub="Daily, last 14 days" grow>
             <FillHeight>
-              {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Registrations', values: s.values('registrations') }]} kind="bar" height={h} highlightFrom={s.highlightFrom} ariaLabel="Daily registrations" />}
+              {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Registrations', values: s.values('registrations') }]} kind="bar" height={h} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily registrations" />}
             </FillHeight>
           </Panel>
           <div className="wall-pair">
             <Panel title="Revenue" sub="Daily gross, ₹" grow>
               <FillHeight>
-                {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Revenue', values: s.values('revenue') }]} unit="inr" height={h} highlightFrom={s.highlightFrom} ariaLabel="Daily revenue" />}
+                {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Revenue', values: s.values('revenue') }]} unit="inr" height={h} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily revenue" />}
               </FillHeight>
             </Panel>
             <Panel title="Sign-ups" sub="Daily new accounts" grow>
               <FillHeight>
-                {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Sign-ups', values: s.values('new_people') }]} kind="bar" height={h} highlightFrom={s.highlightFrom} ariaLabel="Daily sign-ups" />}
+                {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Sign-ups', values: s.values('new_people') }]} kind="bar" height={h} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily sign-ups" />}
               </FillHeight>
             </Panel>
             <Panel title="Messages" sub="Sent vs received" grow>
               <Legend items={[{ name: 'Sent', color: SERIES[0] }, { name: 'Received', color: SERIES[1] }]} />
               <FillHeight>
-                {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }, { name: 'Received', values: s.values('messages_in') }]} height={h} highlightFrom={s.highlightFrom} ariaLabel="Messages per day" />}
+                {(h) => <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }, { name: 'Received', values: s.values('messages_in') }]} height={h} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Messages per day" />}
               </FillHeight>
             </Panel>
           </div>

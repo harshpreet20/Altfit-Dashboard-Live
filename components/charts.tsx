@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { fmt, fmtAxis, fmtDay, type Unit } from '@/lib/format';
 import { Card, Popover } from './ui';
+import { useInteractionOptional } from './Interaction';
 import { IconDownload, IconTable } from './icons';
 import { downloadCsv, exportPng, exportSvg, type CsvValue } from '@/lib/export';
 
@@ -89,6 +90,8 @@ export function TimeSeriesChart({
   selectedIndex,
   ariaLabel,
   xFormat = fmtDay,
+  sync,
+  compareShift,
 }: {
   /** Category keys along x; IST days by default (see xFormat). */
   xFormat?: (key: string, style?: 'short' | 'long') => string;
@@ -102,15 +105,30 @@ export function TimeSeriesChart({
   onSelect?: (index: number) => void;
   selectedIndex?: number | null;
   ariaLabel: string;
+  /** Share the crosshair with every other synced chart and pin days on click. Defaults to on for day axes. */
+  sync?: boolean;
+  /** Previous-period offset in points (1 = yesterday, 7 = last week). Drawn when compare mode is on. */
+  compareShift?: number | null;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
+  const [local, setLocal] = useState<number | null>(null);
+  const ix = useInteractionOptional();
+  const synced = (sync ?? xFormat === fmtDay) && !!ix;
   const clipId = useId();
   const pad = { l: 44, r: 14, t: 12, b: 26 };
   const innerW = Math.max(0, width - pad.l - pad.r);
   const innerH = height - pad.t - pad.b;
   const n = days.length;
-  const max = Math.max(1, ...series.flatMap((s) => s.values));
+
+  const shift = ix?.compare && compareShift && compareShift > 0 ? compareShift : null;
+  const from = highlightFrom ?? 0;
+  const prevAt = (i: number): number | null => {
+    if (!shift || i < from || i - shift < 0) return null;
+    return series[0]?.values[i - shift] ?? null;
+  };
+  const prevVals = shift ? days.map((_, i) => prevAt(i)) : [];
+
+  const max = Math.max(1, ...series.flatMap((s) => s.values), ...prevVals.map((v) => v ?? 0));
   const yt = ticks(max, unit);
   const yMax = yt[yt.length - 1];
   const band = n > 0 ? innerW / n : 0;
@@ -120,6 +138,10 @@ export function TimeSeriesChart({
   const y = (v: number) => pad.t + innerH - (v / yMax) * innerH;
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(innerW / 56))));
   const colors = series.map((s, i) => s.color ?? SERIES[i]);
+
+  const sharedIdx = synced && ix?.hoverDay ? days.indexOf(ix.hoverDay) : -1;
+  const active = local ?? (sharedIdx >= 0 ? sharedIdx : null);
+  const pinnedIdx = synced && ix?.pinnedDay ? days.indexOf(ix.pinnedDay) : -1;
 
   const indexFromX = useCallback(
     (px: number) => {
@@ -131,22 +153,31 @@ export function TimeSeriesChart({
     [n, band, innerW, kind, pad.l],
   );
 
+  const point = (i: number | null) => {
+    setLocal(i);
+    if (synced) ix!.setHoverDay(i === null ? null : days[i]);
+  };
+  const choose = (i: number) => {
+    if (onSelect) onSelect(i);
+    else if (synced) ix!.setPinnedDay(ix!.pinnedDay === days[i] ? null : days[i]);
+  };
+
   const onKey = (e: KeyboardEvent) => {
     if (n === 0) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      setHover((h) => {
-        const cur = h ?? n - 1;
-        return Math.max(0, Math.min(n - 1, cur + (e.key === 'ArrowRight' ? 1 : -1)));
-      });
-    } else if ((e.key === 'Enter' || e.key === ' ') && hover !== null && onSelect) {
+      const cur = local ?? n - 1;
+      point(Math.max(0, Math.min(n - 1, cur + (e.key === 'ArrowRight' ? 1 : -1))));
+    } else if ((e.key === 'Enter' || e.key === ' ') && local !== null) {
       e.preventDefault();
-      onSelect(hover);
-    } else if (e.key === 'Escape') setHover(null);
+      choose(local);
+    } else if (e.key === 'Escape') point(null);
   };
 
-  const tipLeft = hover === null ? 0 : x(hover);
-  const flip = tipLeft > width - 170;
+  const tipLeft = local === null ? 0 : x(local);
+  const flip = tipLeft > width - 190;
+  const bw = Math.min(24, Math.max(3, band - 6));
+  const clickable = !!onSelect || synced;
 
   return (
     <div className="chart" ref={ref} style={{ height }}>
@@ -177,28 +208,63 @@ export function TimeSeriesChart({
           ))}
           {days.map((d, i) =>
             i % labelEvery === (n - 1) % labelEvery ? (
-              <text key={d} x={x(i)} y={height - 6} textAnchor="middle" className="axis-text">
+              <text key={d} x={x(i)} y={height - 6} textAnchor="middle" className={`axis-text ${pinnedIdx === i ? 'axis-pinned' : ''}`}>
                 {xFormat(d)}
               </text>
             ) : null,
           )}
 
+          {/* Pinned day marker */}
+          {pinnedIdx >= 0 && (
+            <rect
+              x={kind === 'bar' ? pad.l + pinnedIdx * band : x(pinnedIdx) - 1}
+              y={pad.t}
+              width={kind === 'bar' ? band : 2}
+              height={innerH}
+              fill="var(--ink)"
+              opacity={kind === 'bar' ? 0.06 : 0.25}
+              pointerEvents="none"
+            />
+          )}
+          {/* Hover band for bars (also mirrors other charts' hover) */}
+          {kind === 'bar' && active !== null && (
+            <rect x={pad.l + active * band} y={pad.t} width={band} height={innerH} fill="var(--ink)" opacity={0.04} pointerEvents="none" />
+          )}
+
           {kind === 'bar' &&
             series.slice(0, 1).map((s, si) => {
-              const bw = Math.min(24, Math.max(3, band - 6));
+              const w = shift ? Math.max(2, bw * 0.55) : bw;
               return s.values.map((v, i) => {
                 const h = (v / yMax) * innerH;
+                const p = prevVals[i];
                 const dimmed = selectedIndex !== undefined && selectedIndex !== null && selectedIndex !== i;
+                const cx = xBand(i);
                 return (
-                  <path
-                    key={`${si}-${i}`}
-                    d={colPath(xBand(i) - bw / 2, pad.t + innerH - h, bw, h)}
-                    fill={colors[si]}
-                    opacity={dimmed ? 0.35 : hover === i ? 0.85 : 1}
-                  />
+                  <g key={`${si}-${i}`} className="bar-grow" style={{ ['--d' as string]: `${i * 18}ms` }}>
+                    {shift && p !== null && p > 0 && (
+                      <path d={colPath(cx - w - 1, pad.t + innerH - (p / yMax) * innerH, w, (p / yMax) * innerH)} fill="var(--s-muted)" />
+                    )}
+                    <path
+                      d={colPath(shift && p !== null ? cx + 1 : cx - w / 2, pad.t + innerH - h, w, h)}
+                      fill={colors[si]}
+                      opacity={dimmed ? 0.35 : active === i ? 0.82 : 1}
+                    />
+                  </g>
                 );
               });
             })}
+
+          {kind === 'line' && shift && (
+            <path
+              clipPath={`url(#${clipId})`}
+              d={prevVals.map((v, i) => (v === null ? '' : `${prevVals[i - 1] === null || i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`)).join('')}
+              fill="none"
+              stroke="var(--s-muted)"
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
 
           {kind === 'line' &&
             series.map((s, si) => {
@@ -209,17 +275,17 @@ export function TimeSeriesChart({
               return (
                 <g key={s.name} clipPath={`url(#${clipId})`}>
                   {area && <path d={area} fill={colors[si]} opacity={0.1} />}
-                  <path d={d} fill="none" stroke={colors[si]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  <path d={d} fill="none" stroke={colors[si]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className="line-draw" pathLength={1} />
                   <circle cx={lx} cy={ly} r={4} fill={colors[si]} stroke="var(--surface)" strokeWidth={2} />
                 </g>
               );
             })}
 
-          {hover !== null && kind === 'line' && (
+          {active !== null && kind === 'line' && (
             <g pointerEvents="none">
-              <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + innerH} stroke="var(--ink-3)" strokeWidth={1} />
+              <line x1={x(active)} x2={x(active)} y1={pad.t} y2={pad.t + innerH} stroke="var(--ink-3)" strokeWidth={1} />
               {series.map((s, si) => (
-                <circle key={s.name} cx={x(hover)} cy={y(s.values[hover] ?? 0)} r={4} fill={colors[si]} stroke="var(--surface)" strokeWidth={2} />
+                <circle key={s.name} cx={x(active)} cy={y(s.values[active] ?? 0)} r={4} fill={colors[si]} stroke="var(--surface)" strokeWidth={2} />
               ))}
             </g>
           )}
@@ -232,30 +298,39 @@ export function TimeSeriesChart({
             fill="transparent"
             tabIndex={0}
             role="application"
-            aria-label={`${ariaLabel}. Use left and right arrow keys to read values.`}
-            style={{ cursor: onSelect ? 'pointer' : 'crosshair', outline: 'none' }}
+            aria-label={`${ariaLabel}. Use left and right arrow keys to read values${clickable ? ', Enter to open the day' : ''}.`}
+            style={{ cursor: clickable ? 'pointer' : 'crosshair', outline: 'none' }}
             onPointerMove={(e) => {
               const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
-              setHover(indexFromX(e.clientX - box.left));
+              const i = indexFromX(e.clientX - box.left);
+              if (i !== local) point(i);
             }}
-            onPointerLeave={() => setHover(null)}
-            onFocus={() => setHover((h) => h ?? n - 1)}
-            onBlur={() => setHover(null)}
+            onPointerLeave={() => point(null)}
+            onFocus={() => point(local ?? n - 1)}
+            onBlur={() => point(null)}
             onKeyDown={onKey}
-            onClick={() => hover !== null && onSelect?.(hover)}
+            onClick={() => local !== null && choose(local)}
           />
         </svg>
       )}
-      {hover !== null && width > 0 && (
-        <div className="chart-tooltip" style={{ top: 4, left: flip ? undefined : tipLeft + 12, right: flip ? width - tipLeft + 12 : undefined }} aria-live="polite">
-          <div className="tt-title">{xFormat(days[hover], 'long')}</div>
+      {local !== null && width > 0 && (
+        <div className="chart-tooltip" style={{ top: 4, left: flip ? undefined : tipLeft + 14, right: flip ? width - tipLeft + 14 : undefined }} aria-live="polite">
+          <div className="tt-title">{xFormat(days[local], 'long')}</div>
           {series.map((s, si) => (
             <div className="tt-row" key={s.name}>
               <span className="tt-key" style={{ background: colors[si] }} />
-              <span className="tt-val">{fmt(s.values[hover] ?? 0, unit)}</span>
+              <span className="tt-val">{fmt(s.values[local] ?? 0, unit)}</span>
               <span className="tt-name">{s.name}</span>
             </div>
           ))}
+          {shift && prevVals[local] !== null && prevVals[local] !== undefined && (
+            <div className="tt-row">
+              <span className="tt-key" style={{ background: 'var(--s-muted)' }} />
+              <span className="tt-val">{fmt(prevVals[local] as number, unit)}</span>
+              <span className="tt-name">{shift === 1 ? 'Day before' : `${shift} days earlier`}</span>
+            </div>
+          )}
+          {clickable && !onSelect && <div className="tt-hint">{pinnedIdx === local ? 'Click to unpin' : 'Click for day detail'}</div>}
         </div>
       )}
     </div>

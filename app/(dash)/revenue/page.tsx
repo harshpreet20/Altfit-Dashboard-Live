@@ -46,7 +46,7 @@ export default function RevenuePage() {
       </div>
 
       <ChartCard title="Revenue over time" sub="Daily gross revenue, last 14 days" table={s.table([{ key: 'revenue', label: 'Revenue (INR)' }, { key: 'registrations', label: 'Registrations' }])}>
-        <TimeSeriesChart days={s.days} series={[{ name: 'Revenue', values: rev }]} unit="inr" kind="bar" highlightFrom={s.highlightFrom} ariaLabel="Daily revenue" />
+        <TimeSeriesChart days={s.days} series={[{ name: 'Revenue', values: rev }]} unit="inr" kind="bar" highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily revenue" />
       </ChartCard>
 
       <div className="grid grid-2">
@@ -74,7 +74,7 @@ export default function RevenuePage() {
           info="A ticket-size proxy. Payments and registrations can fall on different days, so read trends, not single days."
           table={{ headers: ['Day (IST)', 'INR per registration'], rows: s.days.map((d, i) => [d, Math.round(perReg[i])]), numeric: [false, true] }}
         >
-          <TimeSeriesChart days={s.days} series={[{ name: 'Per registration', values: perReg }]} unit="inr" height={210} highlightFrom={s.highlightFrom} ariaLabel="Revenue per registration" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Per registration', values: perReg }]} unit="inr" height={210} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Revenue per registration" />
         </ChartCard>
       </div>
 

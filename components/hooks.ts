@@ -18,7 +18,9 @@ export function useSeries() {
     rows: s.map((d) => [d.day, ...cols.map((c) => Number(d[c.key]) || 0)] as CsvValue[]),
     numeric: [false, ...cols.map(() => true)],
   });
-  return { days, values, highlightFrom, table, series: s };
+  // Previous-period offset for compare mode: yesterday for today, the prior week for 7 days.
+  const compareShift = range === 'today' ? 1 : range === '7d' ? 7 : null;
+  return { days, values, highlightFrom, compareShift, table, series: s };
 }
 
 /** Read and keep a query-string parameter (e.g. ?q= from global search). */

@@ -29,7 +29,7 @@ export default function OverviewPage() {
           info="Registrations by the IST day they were made, excluding ones since cancelled."
           table={s.table([{ key: 'registrations', label: 'Registrations' }])}
         >
-          <TimeSeriesChart days={s.days} series={[{ name: 'Registrations', values: s.values('registrations') }]} kind="bar" height={330} highlightFrom={s.highlightFrom} ariaLabel="Daily game registrations, last 14 days" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Registrations', values: s.values('registrations') }]} kind="bar" height={330} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily game registrations, last 14 days" />
         </ChartCard>
 
         <Card title="Today at a glance" sub="IST day so far" info="Point-in-time counters from the live snapshot. Not affected by the date filter.">
@@ -66,7 +66,7 @@ export default function OverviewPage() {
           info="Paid game payments plus paid club dues, gross."
           table={s.table([{ key: 'revenue', label: 'Revenue (INR)' }])}
         >
-          <TimeSeriesChart days={s.days} series={[{ name: 'Revenue', values: s.values('revenue') }]} unit="inr" kind="line" height={200} highlightFrom={s.highlightFrom} ariaLabel="Daily revenue, last 14 days" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Revenue', values: s.values('revenue') }]} unit="inr" kind="line" height={200} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily revenue, last 14 days" />
         </ChartCard>
 
         <ChartCard
@@ -76,7 +76,7 @@ export default function OverviewPage() {
           table={s.table([{ key: 'messages_sent', label: 'Sent' }, { key: 'messages_in', label: 'Received' }])}
         >
           <Legend items={[{ name: 'Sent', color: SERIES[0] }, { name: 'Received', color: SERIES[1] }]} />
-          <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }, { name: 'Received', values: s.values('messages_in') }]} height={176} highlightFrom={s.highlightFrom} ariaLabel="Messages sent and received per day" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }, { name: 'Received', values: s.values('messages_in') }]} height={176} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Messages sent and received per day" />
         </ChartCard>
 
         <Card title="Outreach conversion" sub="Rolling 7 days" info="Fill engine, comeback and weekend invites: people reached, who clicked, who booked.">

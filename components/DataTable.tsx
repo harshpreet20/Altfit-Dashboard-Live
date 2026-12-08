@@ -28,6 +28,8 @@ export function DataTable<T>({
   emptyText,
   toolbarExtra,
   initialQuery,
+  onRowClick,
+  rowLabel,
 }: {
   title: string;
   rows: T[];
@@ -42,6 +44,9 @@ export function DataTable<T>({
   toolbarExtra?: ReactNode;
   /** Pre-fill the text filter, e.g. from global search. */
   initialQuery?: string;
+  /** Makes rows clickable (and keyboard-activatable) to open a detail view. */
+  onRowClick?: (row: T) => void;
+  rowLabel?: (row: T) => string;
 }) {
   const [q, setQ] = useState('');
   const [facets, setFacets] = useState<Record<string, string>>({});
@@ -156,7 +161,14 @@ export function DataTable<T>({
             </thead>
             <tbody>
               {slice.map((r, i) => (
-                <tr key={i}>
+                <tr
+                  key={i}
+                  className={onRowClick ? 'row-click' : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  aria-label={onRowClick && rowLabel ? `${rowLabel(r)}. Open details.` : undefined}
+                  onClick={onRowClick ? () => onRowClick(r) : undefined}
+                  onKeyDown={onRowClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRowClick(r); } } : undefined}
+                >
                   {columns.map((c) => (
                     <td key={c.key} className={c.numeric ? 'num' : ''}>{c.render ? c.render(r) : (c.value(r) ?? '–')}</td>
                   ))}

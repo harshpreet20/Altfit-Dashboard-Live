@@ -44,10 +44,10 @@ export default function MembershipPage() {
           info="Reconstructed backwards: today's account total minus later sign-ups. Assumes no deleted accounts in the window."
           table={{ headers: ['Day (IST)', 'Accounts'], rows: s.days.map((d, i) => [d, cumulative[i]]), numeric: [false, true] }}
         >
-          <TimeSeriesChart days={s.days} series={[{ name: 'Accounts', values: cumulative }]} highlightFrom={s.highlightFrom} ariaLabel="Total accounts per day" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Accounts', values: cumulative }]} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Total accounts per day" />
         </ChartCard>
         <ChartCard title="New sign-ups" sub="Daily, all roles" table={s.table([{ key: 'new_people', label: 'Sign-ups' }])}>
-          <TimeSeriesChart days={s.days} series={[{ name: 'Sign-ups', values: daily }]} kind="bar" highlightFrom={s.highlightFrom} ariaLabel="Daily sign-ups" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Sign-ups', values: daily }]} kind="bar" highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily sign-ups" />
         </ChartCard>
       </div>
 

@@ -65,7 +65,7 @@ export default function EventsPage() {
 
       <div className="grid grid-21">
         <ChartCard title="Registrations over time" sub="Daily, last 14 days" table={s.table([{ key: 'registrations', label: 'Registrations' }])}>
-          <TimeSeriesChart days={s.days} series={[{ name: 'Registrations', values: s.values('registrations') }]} kind="bar" highlightFrom={s.highlightFrom} ariaLabel="Daily registrations" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Registrations', values: s.values('registrations') }]} kind="bar" highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Daily registrations" />
         </ChartCard>
         <Card title="Today's seat outcome" sub="Registrations made today">
           <SegmentedBar

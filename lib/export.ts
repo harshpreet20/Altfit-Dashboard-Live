@@ -24,6 +24,8 @@ export function download(filename: string, content: Blob | string, type = 'text/
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Picked up by InteractionProvider to confirm the download.
+  window.dispatchEvent(new CustomEvent('altfit:toast', { detail: { text: `Downloaded ${filename}` } }));
 }
 
 export function downloadCsv(name: string, headers: string[], rows: CsvValue[][]) {

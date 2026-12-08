@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { IconX } from '@/components/icons';
 import { useDashboard } from '@/components/DashboardProvider';
 import { ChartCard, Funnel, HBarList, TimeSeriesChart } from '@/components/charts';
 import { DataTable, type Column } from '@/components/DataTable';
@@ -37,6 +38,7 @@ export default function MessagesPage() {
   const [depth, setDepth] = useState<string | null>(null);
   const [kind, setKind] = useState<string | null>(null);
   const [hour, setHour] = useState<number | null>(null);
+  const [open, setOpen] = useState<MessagedRow | null>(null);
 
   const rows = useMemo(() => data?.messaged_today ?? [], [data]);
   const filtered = useMemo(
@@ -145,6 +147,8 @@ export default function MessagesPage() {
             onClearExternal={() => { setDepth(null); setKind(null); setHour(null); }}
             emptyTitle="No messages sent yet today"
             emptyText="Rows appear as soon as AltFit sends its first non-service message of the IST day."
+            onRowClick={setOpen}
+            rowLabel={(r) => `${r.who ?? 'Unknown'}, ${humanize(r.kind ?? 'message')} at ${fmtTime(r.at)}, ${r.depth}`}
           />
         </Card>
         <div className="grid" style={{ alignContent: 'start' }}>
@@ -160,6 +164,7 @@ export default function MessagesPage() {
       </div>
 
       <ConversationFeed rows={data.conversation_feed ?? []} />
+      {open && <MessageDetail row={open} all={rows} feed={data.conversation_feed ?? []} onClose={() => setOpen(null)} onPick={setOpen} />}
     </>
   );
 }
@@ -260,5 +265,91 @@ function ConversationFeed({ rows }: { rows: FeedRow[] }) {
         </div>
       )}
     </Card>
+  );
+}
+
+const STEPS = ['sent', 'delivered', 'read', 'replied', 'clicked', 'booked'] as const;
+
+/** Slide-over: one message's journey plus everything else sent to the same person today. */
+function MessageDetail({ row, all, feed, onClose, onPick }: { row: MessagedRow; all: MessagedRow[]; feed: FeedRow[]; onClose: () => void; onPick: (r: MessagedRow) => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  }, [onClose]);
+  const failed = row.depth === 'failed';
+  const reachedIdx = failed ? 0 : STEPS.indexOf(row.depth as (typeof STEPS)[number]);
+  const same = all.filter((r) => r !== row && ((row.number && r.number === row.number) || (!row.number && r.who === row.who))).sort((a, b) => (a.at < b.at ? 1 : -1));
+  const replies = feed.filter((f) => f.direction === 'in' && row.number && f.number === row.number && f.at > row.at).sort((a, b) => (a.at < b.at ? -1 : 1));
+  const timeFor = (step: string) => (step === 'sent' ? fmtTime(row.at) : step === 'replied' && row.replied_at ? fmtTime(row.replied_at) : null);
+
+  return (
+    <>
+      <div className="scrim scrim-light" onClick={onClose} />
+      <aside className="drawer drawer-narrow" role="dialog" aria-modal="true" aria-labelledby="msg-title">
+        <div className="drawer-head">
+          <div>
+            <div className="subtle" style={{ fontSize: 12 }}>{humanize(row.channel)} · {humanize(row.kind ?? 'message')}</div>
+            <h2 id="msg-title" className="drawer-title">{row.who ?? 'Unknown member'} <span className="subtle tabular" style={{ fontSize: 14, fontWeight: 500 }}>{row.number ?? ''}</span></h2>
+          </div>
+          <button type="button" className="btn btn-ghost btn-icon" style={{ marginLeft: 'auto' }} aria-label="Close" onClick={onClose} autoFocus><IconX /></button>
+        </div>
+        <div className="drawer-body">
+          <section>
+            <div className="card-title" style={{ marginBottom: 10 }}>Journey</div>
+            <ol className="journey">
+              {STEPS.map((step, i) => {
+                const done = !failed && i <= reachedIdx;
+                const t = timeFor(step);
+                return (
+                  <li key={step} className={done ? 'done' : ''}>
+                    <span className="journey-dot" aria-hidden="true">{done ? '✓' : ''}</span>
+                    <span className="journey-label">{humanize(step)}</span>
+                    <span className="journey-time tabular">{done ? t ?? 'time not reported' : '–'}</span>
+                  </li>
+                );
+              })}
+              {failed && (
+                <li className="failed">
+                  <span className="journey-dot" aria-hidden="true">×</span>
+                  <span className="journey-label">Failed</span>
+                  <span className="journey-time">Provider status: {humanize(row.delivery ?? 'failed')}</span>
+                </li>
+              )}
+            </ol>
+            <p className="subtle" style={{ fontSize: 12, margin: '8px 0 0' }}>
+              Sent at {fmtTime(row.at)} IST. The API reports send and reply times; delivered, read, clicked and booked are reported as reached without a timestamp.
+            </p>
+          </section>
+          {replies.length > 0 && (
+            <section>
+              <div className="card-title" style={{ marginBottom: 8 }}>Their replies</div>
+              {replies.map((r, i) => (
+                <div key={i} className="reply-bubble">
+                  <span className="subtle tabular" style={{ fontSize: 11.5 }}>{fmtTime(r.at)}</span>
+                  <div>{r.text ?? humanize(r.kind ?? 'message')}</div>
+                </div>
+              ))}
+            </section>
+          )}
+          <section>
+            <div className="card-title" style={{ marginBottom: 8 }}>Other messages to {row.who ?? 'this person'} today</div>
+            {same.length === 0 ? (
+              <div className="subtle" style={{ fontSize: 12.5 }}>None. This was the only message today.</div>
+            ) : (
+              <div className="mini-list">
+                {same.map((r, i) => (
+                  <button key={i} type="button" className="mini-row" onClick={() => onPick(r)}>
+                    <span className="tabular subtle">{fmtTime(r.at)}</span>
+                    <span>{humanize(r.kind ?? 'message')}</span>
+                    <DepthChip depth={r.depth} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </aside>
+    </>
   );
 }

@@ -9,8 +9,9 @@ import { IconSliders, IconX } from './icons';
 import { fmt } from '@/lib/format';
 import { KPIS, RANGE_COMPARISON_LABEL, delta, kpi, rangeDays, seriesOf, sortedSeries, type KpiDef } from '@/lib/metrics';
 import { SECTION_PATH } from '@/lib/nav';
+import { AnimatedNumber } from './DayPanel';
 
-export function KpiCard({ def }: { def: KpiDef }) {
+export function KpiCard({ def, index = 0 }: { def: KpiDef; index?: number }) {
   const { data, range, openDrill } = useDashboard();
   if (!data) return null;
   const r = def.compute(data, range);
@@ -20,7 +21,16 @@ export function KpiCard({ def }: { def: KpiDef }) {
   const activeFrom = series ? (range === '30d' ? 0 : Math.max(0, series.length - rangeDays(data, range).length)) : 0;
 
   return (
-    <button type="button" className="kpi" onClick={() => openDrill(def.id)} aria-label={`${def.label}: ${r.value === null ? 'not available' : fmt(r.value, def.unit)}. Open details.`}>
+    <button
+      type="button"
+      className="kpi reveal"
+      style={{ ['--i' as string]: index }}
+      onPointerMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
+      }}
+      onClick={() => openDrill(def.id)} aria-label={`${def.label}: ${r.value === null ? 'not available' : fmt(r.value, def.unit)}. Open details.`}>
       <span className="kpi-label">
         {def.label}
         <InfoTip>
@@ -38,7 +48,7 @@ export function KpiCard({ def }: { def: KpiDef }) {
         {r.value === null ? (
           <span className="kpi-value na">Not available for this range</span>
         ) : (
-          <span className="kpi-value">{fmt(r.value, def.unit)}</span>
+          <AnimatedNumber className="kpi-value" value={r.value} unit={def.unit} />
         )}
         {series && r.value !== null && <Sparkline values={series} activeFrom={activeFrom} label={`${def.spark!.label}, last 14 days`} />}
       </span>
@@ -124,7 +134,7 @@ export function KpiGrid() {
         </Popover>
       </div>
       <div className="grid grid-kpi">
-        {layout.filter((l) => l.on).map((l) => <KpiCard key={l.id} def={kpi(l.id)} />)}
+        {layout.filter((l) => l.on).map((l, i) => <KpiCard key={l.id} def={kpi(l.id)} index={i} />)}
       </div>
     </div>
   );
@@ -176,7 +186,7 @@ export function KpiDrawer() {
           {def.spark && days.length > 1 && (
             <div>
               <div className="card-title" style={{ marginBottom: 8 }}>{def.spark.label} · last 14 days</div>
-              <TimeSeriesChart days={days} series={[{ name: def.spark.label, values }]} unit={def.unit === 'pct' ? 'int' : def.unit} kind="bar" height={220} highlightFrom={highlight} ariaLabel={`${def.spark.label}, last 14 days`} />
+              <TimeSeriesChart sync={false} days={days} series={[{ name: def.spark.label, values }]} unit={def.unit === 'pct' ? 'int' : def.unit} kind="bar" height={220} highlightFrom={highlight} ariaLabel={`${def.spark.label}, last 14 days`} />
             </div>
           )}
           <dl className="def-list">

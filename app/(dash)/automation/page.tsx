@@ -60,7 +60,7 @@ export default function AutomationPage() {
       <div className="grid grid-21">
         <ChartCard title="Engine activity over time" sub="People reached and bookings that followed, per day" table={s.table([{ key: 'reached', label: 'Reached' }, { key: 'booked_after_reach', label: 'Booked after reach' }])}>
           <Legend items={[{ name: 'Reached', color: SERIES[0] }, { name: 'Booked after reach', color: SERIES[2] }]} />
-          <TimeSeriesChart days={s.days} series={[{ name: 'Reached', values: s.values('reached') }, { name: 'Booked after reach', values: s.values('booked_after_reach'), color: SERIES[2] }]} highlightFrom={s.highlightFrom} ariaLabel="Outreach reached and booked per day" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Reached', values: s.values('reached') }, { name: 'Booked after reach', values: s.values('booked_after_reach'), color: SERIES[2] }]} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Outreach reached and booked per day" />
         </ChartCard>
         <Card title="Today's funnel" sub="Reached → clicked → booked">
           <Funnel steps={outreachFunnel(data, 'today')} ariaLabel="Outreach funnel today" />

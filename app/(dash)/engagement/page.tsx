@@ -89,7 +89,7 @@ export default function EngagementPage() {
       <div className="grid grid-2">
         <ChartCard title="Conversation volume" sub="Messages sent and replies received per day" table={s.table([{ key: 'messages_sent', label: 'Sent' }, { key: 'messages_in', label: 'Received' }])}>
           <Legend items={[{ name: 'Sent', color: SERIES[0] }, { name: 'Received', color: SERIES[1] }]} />
-          <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }, { name: 'Received', values: s.values('messages_in') }]} highlightFrom={s.highlightFrom} ariaLabel="Messages sent and received" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }, { name: 'Received', values: s.values('messages_in') }]} highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Messages sent and received" />
         </ChartCard>
         <Card title="Bookings by outreach flow" sub="Rolling 7 days, ranked by bookings">
           <HBarList items={flows} color="var(--s3)" ariaLabel="Bookings by flow" />

@@ -74,7 +74,7 @@ export default function IntegrationsPage() {
 
       <div className="grid grid-21">
         <ChartCard title="Message traffic" sub="Outbound sent per day (WhatsApp + Telegram)" table={s.table([{ key: 'messages_sent', label: 'Sent' }, { key: 'messages_in', label: 'Received' }])}>
-          <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }]} kind="bar" highlightFrom={s.highlightFrom} ariaLabel="Messages sent per day" />
+          <TimeSeriesChart days={s.days} series={[{ name: 'Sent', values: s.values('messages_sent') }]} kind="bar" highlightFrom={s.highlightFrom} compareShift={s.compareShift} ariaLabel="Messages sent per day" />
         </ChartCard>
         <Card title="Webhook activity" sub="Last 24 hours by outcome">
           {hits.length ? <HBarList items={hits} ariaLabel="Webhook hits by outcome" /> : <div className="muted">No webhook hits in 24h.</div>}
