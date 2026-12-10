@@ -12,6 +12,7 @@ export const SECTION_PATH: Record<Section, string> = {
   integrations: '/integrations',
   messages: '/messages',
   invites: '/invites',
+  desk: '/desk',
 };
 
 export interface NavItem {
@@ -32,6 +33,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { section: 'revenue', label: 'Revenue', desc: 'Game payments and club dues', keywords: ['money', 'payments', 'transactions', 'finance', 'rupees'] },
       { section: 'events', label: 'Games & events', desc: 'Games, seats, registrations and check-ins', keywords: ['games', 'events', 'attendance', 'registrations', 'capacity', 'fill'] },
       { section: 'messages', label: 'Message log', desc: 'Who was messaged, when, and how far it got', keywords: ['texted', 'whatsapp', 'sms', 'log', 'who', 'conversation', 'replies', 'push'] },
+      { section: 'desk', label: 'WhatsApp desk', desc: 'Replies needed, call-backs, first-time numbers, weekend games', keywords: ['callback', 'call', 'attention', 'inbox', 'reply', 'weekend', 'venue', 'first contact', 'whatsapp'] },
       { section: 'engagement', label: 'Engagement', desc: 'Activity, conversations and outreach response', keywords: ['dau', 'active', 'messages', 'funnel', 'heatmap'] },
       { section: 'communities', label: 'Communities', desc: 'Per-club comparison', partial: true, keywords: ['clubs', 'leaderboard', 'compare'] },
     ],

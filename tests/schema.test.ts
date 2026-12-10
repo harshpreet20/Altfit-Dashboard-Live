@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asTracker, inventory, shapeForCaller, TRACKER_KEY } from '@/lib/schema';
+import { asCredits, asOps, asTracker, inventory, shapeForCaller, TRACKER_KEY } from '@/lib/schema';
 import type { SnapshotData } from '@/lib/types';
 import { fixture } from './fixture';
 
@@ -59,6 +59,52 @@ describe('caller shaping', () => {
   it('labels the tracker field in the inventory', () => {
     const inv = inventory(['data'], raw({ wa: [club('A')] }) as unknown as Record<string, unknown>);
     expect(inv.trackerKey).toBe('wa');
-    expect(inv.data.find((f) => f.key === 'wa')?.status).toBe('club_tracker');
+    expect(inv.data.find((f) => f.key === 'wa')?.status).toBe('club_wa_tracker');
+  });
+});
+
+const ops = () => ({
+  generated_at: '2026-12-11T05:00:00Z',
+  attention_by_club: [{ community_id: 'c1', club: 'Club One', people: 12, needs_attention: 3 }],
+  callbacks: { open: 2, called: 1, closed: 4, last_7d: 5, rows: [{ at: 'x', name: 'Asha K.', phone: '1234', source: 'whatsapp', status: 'new', game: null, game_at: null, club: 'Club One', on_altfit: false }] },
+  invite_queue: [],
+  weekend_venue: [],
+  browse_first_7d: { new_numbers: 30, sent_second_message: 18, opened_a_game: 12, tapped_book: 6, asked_for_call: 2, signed_up: 4 },
+});
+const credits = () => ({
+  community_id: 'c1', community: 'Club One', access: 'approved', credits_on: true, balance: 42.5, granted: 500, spent_total: 457.5, spent_today: 12, spent_7d: 80,
+  low_credit_at: 50, low: true, limits: { daily_cap: 60, admin_daily_budget: 150, owner_daily_limit: null, day_budget: 150, per_hour: 10, cold_per_hour: null, paused_until: null, pause_reason: null, owner_paused: false },
+  ledger: [{ id: 'l1', delta: 500, kind: 'grant', note: null, created_at: 'x', by: 'Harsh P.' }], requests: [],
+});
+
+describe('WhatsApp desk and credits feeds', () => {
+  it('recognises them by shape', () => {
+    expect(asOps(ops())).not.toBeNull();
+    expect(asOps({ callbacks: {} })).toBeNull();
+    expect(asCredits([credits()])).toHaveLength(1);
+    expect(asCredits({ balance: 1 })).toBeNull();
+  });
+
+  it('finds the desk under a key or spread at the top level of data', () => {
+    const nested = shapeForCaller(raw({ wa_desk: ops() }), true);
+    expect(nested.wa_ops?.callbacks?.open).toBe(2);
+    expect((nested as unknown as Record<string, unknown>).wa_desk).toBeUndefined();
+    const spread = shapeForCaller(raw(ops()), true);
+    expect(spread.wa_ops?.browse_first_7d?.signed_up).toBe(4);
+    expect((spread as unknown as Record<string, unknown>).callbacks).toBeUndefined();
+    const inv = inventory(['data'], raw(ops()) as unknown as Record<string, unknown>);
+    expect(inv.feeds.wa_ops).toBe('');
+    expect(inv.data.find((f) => f.key === 'callbacks')?.status).toBe('ops_part');
+  });
+
+  it('removes names from both feeds for viewers', () => {
+    const v = shapeForCaller(raw({ desk: ops(), club_credits: [credits()] }), false);
+    expect(v.wa_ops?.callbacks?.rows).toBeUndefined();
+    expect(v.wa_ops?.callbacks?.open).toBe(2);
+    expect(v.wa_credits?.[0].ledger?.[0]).not.toHaveProperty('by');
+    expect(v.wa_credits?.[0].balance).toBe(42.5);
+    const a = shapeForCaller(raw({ desk: ops(), club_credits: [credits()] }), true);
+    expect(a.wa_ops?.callbacks?.rows).toHaveLength(1);
+    expect(a.wa_credits?.[0].ledger?.[0].by).toBe('Harsh P.');
   });
 });

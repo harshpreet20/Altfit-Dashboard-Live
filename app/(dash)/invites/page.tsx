@@ -6,7 +6,7 @@ import { Funnel, HBarList } from '@/components/charts';
 import { DataTable, type Column } from '@/components/DataTable';
 import { Card, Empty, PeopleLocked, Stats, StatusPill } from '@/components/ui';
 import { fmt, fmtAgo, fmtDateTime, humanize } from '@/lib/format';
-import type { ClubTracker, ClubTrackerBatch, ClubTrackerContact } from '@/lib/types';
+import type { ClubTracker, ClubTrackerBatch, ClubTrackerContact, WaCredits, WaQueueBatch } from '@/lib/types';
 
 const sum = (rows: ClubTracker[], f: (t: ClubTracker) => number | undefined | null) => rows.reduce((a, t) => a + (Number(f(t)) || 0), 0);
 
@@ -23,8 +23,9 @@ export default function InvitesPage() {
   if (!data) return null;
   const inv = snap?.inventory;
 
-  if (clubs.length === 0) {
-    return (
+  const queue = data.wa_ops?.invite_queue ?? null;
+  const credits = data.wa_credits ?? null;
+  const trackerMissing = (
       <Card title="Club WhatsApp invites" sub="Invite batches, delivery, replies, sign-ups and bookings per club">
         <Empty title="The Dashboard API is not sending the invite tracker yet">
           AltFit&apos;s database has a club invite tracker (<code>dashboard_wa_tracker</code>: per-club sending limits, queue, 7-day delivery health and the last 15 invite batches), but the live
@@ -32,8 +33,8 @@ export default function InvitesPage() {
           automatically: it is recognised by its shape, whatever the field is called.
         </Empty>
       </Card>
-    );
-  }
+  );
+  if (clubs.length === 0 && !queue && !credits) return trackerMissing;
 
   const selected = clubs.find((c) => (c.community ?? c.community_id) === pick) ?? null;
   const health = {
@@ -107,6 +108,8 @@ export default function InvitesPage() {
 
   return (
     <>
+      {clubs.length === 0 && (<>{credits && <CreditsSection rows={credits} />}{queue && <QueueSection rows={queue} />}</>)}
+      {clubs.length === 0 ? trackerMissing : (<>
       <Stats
         items={[
           { label: 'Clubs on WhatsApp', value: clubs.length, note: `${clubs.filter((c) => pausedNow(c)).length} paused` },
@@ -126,6 +129,9 @@ export default function InvitesPage() {
           <Funnel steps={funnel(batches)} ariaLabel="Invite funnel across clubs" />
         </Card>
       </div>
+
+      {credits && <CreditsSection rows={credits} />}
+      {queue && <QueueSection rows={queue} />}
 
       <div className="grid grid-2">
         <Card title="Why invites failed" sub="Rolling 7 days, all clubs">
@@ -163,6 +169,60 @@ export default function InvitesPage() {
           {contacts && contacts.length > 0 && <DataTable title="Contacts" rows={contacts} columns={contactCols} pageSize={15} />}
         </Card>
       )}
+      </>)}
+    </>
+  );
+}
+
+/** Live invite queue across clubs (dashboard_wa_conversations.invite_queue): what is sending now and what is held for later. */
+function QueueSection({ rows }: { rows: WaQueueBatch[] }) {
+  const cols: Column<WaQueueBatch>[] = [
+    { key: 'priority', header: 'Priority', numeric: true, value: (b) => b.priority },
+    { key: 'club', header: 'Club', value: (b) => b.club, facet: true },
+    { key: 'source', header: 'Source', value: (b) => b.file_name || humanize(b.source ?? '–') },
+    { key: 'approval', header: 'Approval', value: (b) => humanize(b.approval ?? '–'), facet: true },
+    { key: 'created', header: 'Created', value: (b) => b.created_at, render: (b) => fmtDateTime(b.created_at) },
+    { key: 'total', header: 'Total', numeric: true, value: (b) => b.total },
+    { key: 'now', header: 'Waiting now', numeric: true, value: (b) => b.waiting_now, render: (b) => <b>{fmt(b.waiting_now)}</b> },
+    { key: 'later', header: 'Held for later', numeric: true, value: (b) => b.held_for_later, render: (b) => (b.held_for_later ? <span title={b.next_send_after ? `Next at ${fmtDateTime(b.next_send_after)}` : undefined}>{fmt(b.held_for_later)}{b.next_send_after ? ` · ${fmtDateTime(b.next_send_after)}` : ''}</span> : '0') },
+    { key: 'today', header: 'Sent today', numeric: true, value: (b) => b.sent_today },
+    { key: 'sent', header: 'WhatsApp sent', numeric: true, value: (b) => b.whatsapp_sent },
+    { key: 'push', header: 'App push', numeric: true, value: (b) => b.app_push },
+    { key: 'declined', header: 'Declined', numeric: true, value: (b) => b.declined },
+    { key: 'booked', header: 'Booked', numeric: true, value: (b) => b.booked },
+  ];
+  const waiting = rows.reduce((a, b) => a + (b.waiting_now || 0), 0);
+  const later = rows.reduce((a, b) => a + (b.held_for_later || 0), 0);
+  return (
+    <>
+      <div className="section-head"><h2>Invite queue</h2><p>{fmt(waiting)} ready to send · {fmt(later)} held for later · batches with queued invites or created in 14 days, highest priority first</p></div>
+      <DataTable title="Invite queue" rows={rows} columns={cols} pageSize={10} initialSort={{ key: 'priority', dir: 'desc' }} emptyTitle="Nothing queued" emptyText="No batch has queued invites or was created in the last 14 days." />
+    </>
+  );
+}
+
+/** Per-club WhatsApp credits (club_wa_credits_view): balance, spend and top-up requests. */
+function CreditsSection({ rows }: { rows: WaCredits[] }) {
+  const cols: Column<WaCredits>[] = [
+    { key: 'club', header: 'Club', value: (c) => c.community ?? '–', render: (c) => <b>{c.community ?? '–'}</b> },
+    {
+      key: 'state', header: 'Credits', value: (c) => (!c.credits_on ? 'off' : c.low ? 'low' : 'ok'), facet: true,
+      render: (c) => (!c.credits_on ? <StatusPill status="unknown" label="Not on credits" /> : c.low ? <StatusPill status="critical" label="Low balance" /> : <StatusPill status="good" label="OK" />),
+    },
+    { key: 'balance', header: 'Balance', numeric: true, value: (c) => c.balance, render: (c) => <b>{fmt(c.balance, 'inr2')}</b> },
+    { key: 'low_at', header: 'Low alert at', numeric: true, value: (c) => c.low_credit_at, render: (c) => fmt(c.low_credit_at, 'inr') },
+    { key: 'today', header: 'Spent today', numeric: true, value: (c) => c.spent_today, render: (c) => `${fmt(c.spent_today, 'inr2')} / ${fmt(c.limits?.day_budget, 'inr')}` },
+    { key: '7d', header: 'Spent 7d', numeric: true, value: (c) => c.spent_7d, render: (c) => fmt(c.spent_7d, 'inr2') },
+    { key: 'granted', header: 'Granted', numeric: true, value: (c) => c.granted, render: (c) => fmt(c.granted, 'inr') },
+    { key: 'held', header: 'Held back 7d', numeric: true, value: (c) => c.held_back_7d ?? null },
+    { key: 'pending', header: 'Top-ups pending', numeric: true, value: (c) => (c.requests ?? []).filter((r) => r.status === 'pending').length },
+    { key: 'paused', header: 'Paused', value: (c) => (c.limits?.owner_paused ? 'By owner' : c.limits?.paused_until && new Date(c.limits.paused_until).getTime() > Date.now() ? c.limits.pause_reason || 'Yes' : '–') },
+  ];
+  const low = rows.filter((c) => c.credits_on && c.low);
+  return (
+    <>
+      <div className="section-head"><h2>WhatsApp credits</h2><p>Per-club prepaid balance for invites{low.length ? `. ${low.length} club${low.length === 1 ? '' : 's'} below the low-balance alert` : ''}</p></div>
+      <DataTable title="Club credits" rows={rows} columns={cols} pageSize={10} initialSort={{ key: 'balance', dir: 'asc' }} />
     </>
   );
 }

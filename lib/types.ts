@@ -149,6 +149,87 @@ export interface ClubTracker {
   contacts?: ClubTrackerContact[] | null;
 }
 
+/** public.dashboard_wa_conversations (all-clubs mode unless a club is requested). */
+export interface WaCallbackRow {
+  at: string;
+  name: string | null;
+  phone: string | null; // last 4 digits
+  source: string | null;
+  status: 'new' | 'called' | 'closed' | string;
+  game: string | null;
+  game_at: string | null;
+  club: string | null;
+  on_altfit: boolean;
+}
+
+export interface WaQueueBatch {
+  batch_id: string;
+  community_id: string;
+  club: string;
+  source: string | null;
+  file_name: string | null;
+  priority: number;
+  approval: string | null;
+  created_at: string;
+  total: number | null;
+  waiting_now: number;
+  held_for_later: number;
+  next_send_after: string | null;
+  whatsapp_sent: number;
+  app_push: number;
+  sent_today: number;
+  declined: number;
+  booked: number;
+}
+
+export interface WaVenueSlot {
+  booking_id: string;
+  title: string | null;
+  at: string;
+  club: string | null;
+  community_id: string | null;
+  location: string | null;
+  courts: unknown;
+  levels: unknown;
+  capacity: number | null;
+  taken: number | null;
+  spots_left: number | null;
+  price: number | null;
+  is_free: boolean | null;
+}
+
+export interface WaOps {
+  generated_at?: string;
+  attention_by_club?: { community_id: string; club: string; people: number; needs_attention: number }[];
+  conversations?: { days: number; people: number; messages: number; needs_attention: number; by_flag: Record<string, number>; inbox?: unknown[] | null };
+  callbacks?: { open: number; called: number; closed: number; last_7d: number; rows?: WaCallbackRow[] | null };
+  invite_queue?: WaQueueBatch[];
+  weekend_venue?: WaVenueSlot[];
+  browse_first_7d?: { new_numbers: number; sent_second_message: number; opened_a_game: number; tapped_book: number; asked_for_call: number; signed_up: number } | null;
+}
+
+/** private.club_wa_credits_view, one per club. */
+export interface WaCredits {
+  community_id: string;
+  community: string | null;
+  access: string;
+  credits_on: boolean;
+  balance: number;
+  granted: number;
+  spent_total: number;
+  spent_today: number;
+  spent_7d: number;
+  low_credit_at: number;
+  low: boolean;
+  limits: { daily_cap: number; admin_daily_budget: number; owner_daily_limit: number | null; day_budget: number; per_hour: number; cold_per_hour: number | null; paused_until: string | null; pause_reason: string | null; owner_paused: boolean };
+  cost_each?: { marketing: number | null; utility: number | null };
+  usage_30d?: { kind: string | null; sent: number; spend: number }[];
+  daily_14d?: { day: string; sent: number; spend: number }[];
+  held_back_7d?: number;
+  ledger?: { id: string; delta: number; kind: string | null; note: string | null; created_at: string; by?: string | null }[];
+  requests?: { id: string; amount: number; note: string | null; status: string; created_at: string; decided_at: string | null; decision_note: string | null; approved_amount: number | null; by?: string | null }[];
+}
+
 export interface SnapshotData {
   generated_at: string;
   day_start: string;
@@ -219,6 +300,10 @@ export interface SnapshotData {
   conversation_feed?: FeedRow[];
   /** Normalised by lib/schema from whichever key the API uses for dashboard_wa_tracker. */
   club_wa_tracker?: ClubTracker[];
+  /** Normalised from dashboard_wa_conversations. */
+  wa_ops?: WaOps;
+  /** Normalised from club_wa_credits_view. */
+  wa_credits?: WaCredits[];
 }
 
 export interface UpstreamEnvelope {

@@ -119,7 +119,7 @@ export function DataTable<T>({
         </label>
         {columns.filter((c) => c.facet).map((c) => (
           <select key={c.key} className="select" value={facets[c.key] ?? ''} aria-label={`Filter by ${c.header}`} onChange={(e) => { setFacets((f) => ({ ...f, [c.key]: e.target.value })); setPage(0); }}>
-            <option value="">All {c.header.toLowerCase()}</option>
+            <option value="">{c.header}: all</option>
             {facetOptions[c.key]?.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         ))}

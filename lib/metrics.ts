@@ -106,7 +106,8 @@ export type Section =
   | 'automation'
   | 'integrations'
   | 'messages'
-  | 'invites';
+  | 'invites'
+  | 'desk';
 
 export interface KpiResult {
   value: number | null;

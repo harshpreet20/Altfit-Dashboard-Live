@@ -120,7 +120,10 @@ const STATUS_LABEL: Record<string, { text: string; tone: 'good' | 'warning' | 'u
   mapped: { text: 'Shown', tone: 'good' },
   people: { text: 'Shown (people)', tone: 'good' },
   people_hidden: { text: 'Admins with a people key', tone: 'unknown' },
-  club_tracker: { text: 'Shown on Club invites', tone: 'good' },
+  club_wa_tracker: { text: 'Shown on Club invites', tone: 'good' },
+  wa_ops: { text: 'Shown on WhatsApp desk', tone: 'good' },
+  ops_part: { text: 'Shown on WhatsApp desk', tone: 'good' },
+  wa_credits: { text: 'Shown on Club invites (credits)', tone: 'good' },
   new: { text: 'New, not shown yet', tone: 'warning' },
 };
 
