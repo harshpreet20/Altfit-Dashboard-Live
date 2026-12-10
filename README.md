@@ -80,3 +80,9 @@ docs/API-GAPS.md   missing metrics, with proposed SQL for dashboard_snapshot
 - The server cache, the in-flight request and any `Retry-After` window are tied to a fingerprint of the key and URL, so changing `ALTFIT_DASHBOARD_KEY` never serves a response, or a rate-limit window, from the previous key.
 - People fields read: `data.messaged_today` (the message log), `data.registrations_today`, `data.pushed_today`, `data.conversation_feed`. An empty array means nothing happened yet today; it is shown as an empty state, not as missing access.
 - People rows are shown only to **admins** (`DASHBOARD_USERS` role `admin`) when the key has people access. If sign-in is off, everyone is a viewer and names are withheld, so a people key on an open URL does not expose members. Locked panels and the sidebar state which of the three causes applies (summary key, viewer role, sign-in off).
+
+## New AltFit feeds
+
+- **API feeds** (Integrations) lists every field in the live response, names, types and sizes only, and flags any the dashboard does not map yet. A new AltFit feed shows up there on the next refresh.
+- Unrecognised fields reach **admins with a people key only**. Viewers receive known summary fields, because a new feed may list individual members (`lib/schema.ts`).
+- **Club invites** (`/invites`) renders AltFit's club WhatsApp invite tracker (`public.dashboard_wa_tracker`): per-club limits, pauses, queue and ETA, 7-day delivery health including Meta marketing-limit failures, the last 15 invite batches and their funnel (invited, sent, delivered, read, replied, signed up, booked). It is detected by shape under whatever key the API uses. Per-contact rows are stripped for viewers.

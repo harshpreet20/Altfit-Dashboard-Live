@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { authEnabled, resolveRole } from '@/lib/auth';
 import { getSnapshot } from '@/lib/upstream';
-import { stripPeople } from '@/lib/permissions';
+import { inventory, shapeForCaller } from '@/lib/schema';
 import type { SnapshotResponse } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -47,12 +47,13 @@ export async function GET(request: NextRequest) {
     keyScope: result.scope,
     peopleVisible,
     peopleBlockedBy,
+    inventory: inventory(result.envelopeKeys, result.data as unknown as Record<string, unknown>),
     fetchedAt: new Date(result.fetchedAt).toISOString(),
     upstreamLatencyMs: result.latencyMs,
     cached: result.cached,
     stale: result.stale === true,
     refreshSeconds: result.refreshSeconds,
-    data: peopleVisible ? result.data : stripPeople(result.data),
+    data: shapeForCaller(result.data, peopleVisible),
   };
   return NextResponse.json(body, { headers });
 }

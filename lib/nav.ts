@@ -11,6 +11,7 @@ export const SECTION_PATH: Record<Section, string> = {
   automation: '/automation',
   integrations: '/integrations',
   messages: '/messages',
+  invites: '/invites',
 };
 
 export interface NavItem {
@@ -39,6 +40,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Ecosystem',
     items: [
       { section: 'vendors', label: 'Vendors & rewards', desc: 'Vendor ecosystem and redemptions', partial: true, keywords: ['vendors', 'rewards', 'qr', 'redemptions', 'offers'] },
+      { section: 'invites', label: 'Club invites', desc: 'WhatsApp invite batches, limits and outcomes per club', keywords: ['invites', 'batches', 'whatsapp', 'queue', 'meta', 'signups', 'tracker'] },
       { section: 'automation', label: 'Automation', desc: 'Fill engine, comebacks and invites', keywords: ['agents', 'outreach', 'engine', 'automation', 'flows'] },
       { section: 'integrations', label: 'Integrations', desc: 'WhatsApp, Telegram, webhooks and API health', keywords: ['whatsapp', 'telegram', 'aisensy', 'webhook', 'delivery', 'health', 'uptime'] },
     ],

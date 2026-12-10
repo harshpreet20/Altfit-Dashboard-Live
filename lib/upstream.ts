@@ -15,6 +15,7 @@ export type UpstreamResult =
   | {
       ok: true;
       scope: Scope;
+      envelopeKeys: string[];
       refreshSeconds: number;
       data: SnapshotData;
       fetchedAt: number;
@@ -32,6 +33,7 @@ interface CacheEntry {
   /** Fingerprint of the key + URL that produced this entry; a key change invalidates it. */
   keyId: string;
   scope: Scope;
+  envelopeKeys: string[];
   refreshSeconds: number;
   data: SnapshotData;
   fetchedAt: number;
@@ -110,6 +112,7 @@ async function fetchUpstream(keyId: string): Promise<UpstreamResult> {
   cache = {
     keyId,
     scope: detectScope(body),
+    envelopeKeys: Object.keys(body),
     refreshSeconds: Math.max(15, Number(body.refresh_seconds) || 15),
     data: body.data,
     fetchedAt: Date.now(),

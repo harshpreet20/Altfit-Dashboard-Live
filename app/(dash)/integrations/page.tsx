@@ -45,6 +45,8 @@ export default function IntegrationsPage() {
         </Card>
       </div>
 
+      <ApiFeeds />
+
       <div className="section-head"><h2>WhatsApp (AiSensy)</h2><p>Delivery receipts arrive through AiSensy&apos;s webhook.</p></div>
       <Stats
         items={[
@@ -111,5 +113,49 @@ export default function IntegrationsPage() {
         ]}
       />
     </>
+  );
+}
+
+const STATUS_LABEL: Record<string, { text: string; tone: 'good' | 'warning' | 'unknown' }> = {
+  mapped: { text: 'Shown', tone: 'good' },
+  people: { text: 'Shown (people)', tone: 'good' },
+  people_hidden: { text: 'Admins with a people key', tone: 'unknown' },
+  club_tracker: { text: 'Shown on Club invites', tone: 'good' },
+  new: { text: 'New, not shown yet', tone: 'warning' },
+};
+
+/** Every field the live API returned, so a new AltFit feed is visible the moment it ships. Names and sizes only. */
+function ApiFeeds() {
+  const { snap } = useDashboard();
+  const inv = snap?.inventory;
+  const label = (status: string) => STATUS_LABEL[status === 'people' && !snap?.peopleVisible ? 'people_hidden' : status];
+  if (!inv) return null;
+  const fresh = [...inv.envelope, ...inv.data].filter((f) => f.status === 'new');
+  return (
+    <Card
+      title="API feeds"
+      sub={fresh.length ? `${fresh.length} new field${fresh.length === 1 ? '' : 's'} in the live response` : `All ${inv.data.length} fields in the live response are mapped`}
+      info="Read from the latest AltFit Dashboard API response. Only field names, types and sizes are listed. New fields are withheld from viewers until mapped, because a new feed may list individual members."
+    >
+      <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr><th>Field</th><th>Type</th><th className="num">Size</th><th>Dashboard</th></tr>
+        </thead>
+        <tbody>
+          {[...inv.envelope.filter((f) => f.status === 'new').map((f) => ({ ...f, key: `(envelope) ${f.key}` })), ...inv.data]
+            .sort((a, b) => (a.status === 'new' ? -1 : 0) - (b.status === 'new' ? -1 : 0))
+            .map((f) => (
+              <tr key={f.key}>
+                <td><code>{f.key}</code></td>
+                <td className="subtle">{f.type}</td>
+                <td className="num subtle">{f.size === null ? '–' : `${fmt(f.size)} ${f.type === 'array' ? (f.size === 1 ? 'row' : 'rows') : f.size === 1 ? 'key' : 'keys'}`}</td>
+                <td><StatusPill status={label(f.status).tone} label={f.status === 'new' && !snap?.peopleVisible ? 'New, admins only until mapped' : label(f.status).text} /></td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+      </div>
+    </Card>
   );
 }

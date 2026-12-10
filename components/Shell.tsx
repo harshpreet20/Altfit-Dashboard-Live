@@ -51,6 +51,7 @@ const ICONS: Record<Section, (p: { size?: number }) => ReactNode> = {
   vendors: IconStore,
   automation: IconBolt,
   integrations: IconPlug,
+  invites: IconMessages,
   messages: IconMessages,
 };
 

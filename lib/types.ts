@@ -87,6 +87,68 @@ export interface FeedRow {
   status?: string | null;
 }
 
+/** One club's WhatsApp invite tracker: public.dashboard_wa_tracker / private.club_wa_tracker. */
+export interface ClubTrackerBatch {
+  id: string;
+  source: string | null;
+  file_name: string | null;
+  approval: string | null;
+  created_at: string;
+  game: string | null;
+  game_at: string | null;
+  total: number;
+  waiting: number;
+  sending: number;
+  whatsapp_sent: number;
+  app_push: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  not_sent: number;
+  replied: number;
+  signed_up: number;
+  booked: number;
+}
+
+export interface ClubTrackerContact {
+  ord: number;
+  name: string;
+  phone: string;
+  kind: 'member' | 'contact' | string;
+  queue_status: string;
+  note: string | null;
+  sent_at: string | null;
+  delivery_status: string | null;
+  problem: string | null;
+  replied: boolean;
+  signed_up: boolean;
+  booked: boolean;
+  quiet?: unknown;
+}
+
+export interface ClubTracker {
+  community?: string;
+  community_id?: string;
+  generated_at?: string;
+  limits: {
+    whatsapp: string;
+    daily_invites: number;
+    daily_budget_rupees: number;
+    per_hour: number;
+    cold_per_hour: number | null;
+    hours: string;
+    paused_until: string | null;
+    pause_reason: string | null;
+  };
+  platform?: { send_mode: string; marketing_paused_until: string | null; pause_reason: string | null } | null;
+  today?: { invites_sent: number; spend_rupees: number; queued: number; sending: number };
+  eta_days?: number | null;
+  health_7d: { sent: number; delivered: number; read: number; failed: number; meta_limited: number; held_back: number; opted_out: number; spend: number };
+  batches: ClubTrackerBatch[];
+  contacts_batch?: string | null;
+  contacts?: ClubTrackerContact[] | null;
+}
+
 export interface SnapshotData {
   generated_at: string;
   day_start: string;
@@ -155,6 +217,8 @@ export interface SnapshotData {
   messaged_today?: MessagedRow[];
   pushed_today?: PushedRow[];
   conversation_feed?: FeedRow[];
+  /** Normalised by lib/schema from whichever key the API uses for dashboard_wa_tracker. */
+  club_wa_tracker?: ClubTracker[];
 }
 
 export interface UpstreamEnvelope {
@@ -176,6 +240,8 @@ export type SnapshotResponse =
       peopleVisible: boolean;
       /** Why people-level data is hidden; null when visible. */
       peopleBlockedBy: 'key_scope' | 'role' | 'no_auth' | null;
+      /** Every field the live API returned (names, types and sizes only), and whether it is mapped. */
+      inventory: import('./schema').Inventory;
       fetchedAt: string;
       upstreamLatencyMs: number;
       cached: boolean;
